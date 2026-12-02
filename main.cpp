@@ -3,6 +3,15 @@
 #include "lvgl/lvgl.h"
 #include "debug.hpp"
 
+#ifdef FORLINUX
+    //called by lv_tick_set_cb to advance the clock.
+    //On LV_USE_SDL it defaults something, so this is only used on linux
+    static uint32_t tick(){
+        static auto start = std::chrono::steady_clock::now();
+        auto now = std::chrono::steady_clock::now();
+        return std::chrono::duration_cast<std::chrono::milliseconds>(now - start).count();
+    }
+#endif
 
 
 int main(){
@@ -19,10 +28,13 @@ int main(){
         //create the mouse
         lv_indev_t * mouse = lv_sdl_mouse_create();
         #ifdef DEBUG
-            if(disp == nullptr){debug("disp is null"); return 1;};
+            if(mouse == nullptr){debug("disp is null"); return 1;};
         #endif
 
     #else
+        //set tick as the clock lvgl uses
+        lv_tick_set_cb(tick);
+
         //create the display object and set it at the framebuffer
         lv_display_t *disp = lv_linux_fbdev_create();
         #ifdef DEBUG
@@ -35,7 +47,7 @@ int main(){
         //create touchscreen and set it at the event input
         lv_indev_t *touch = lv_evdev_create(LV_INDEV_TYPE_POINTER, "/dev/input/event0");
         #ifdef DEBUG
-            if(disp == nullptr){debug("touch is null"); return 1;};
+            if(touch == nullptr){debug("touch is null"); return 1;};
         #endif
 
         lv_indev_set_display(touch, disp);
@@ -44,7 +56,7 @@ int main(){
             //create the mouse and set it at the event input
             lv_indev_t *mouse = lv_evdev_create(LV_INDEV_TYPE_POINTER, "/dev/input/event1");
                 #ifdef DEBUG
-                    if(disp == nullptr){debug("mouse is null"); return 1;};
+                    if(mouse == nullptr){debug("mouse is null"); return 1;};
                 #endif
 
                 lv_indev_set_display(mouse, disp);
