@@ -17,6 +17,7 @@
         #define LV_USE_SDL 0
         #define LV_USE_LINUX_FBDEV 1
         #define LV_USE_EVDEV 1
+        #define LV_COLOR_DEPTH 32
     #else
         #define LV_USE_SDL 1
         #define LV_USE_LINUX_FBDEV 0
