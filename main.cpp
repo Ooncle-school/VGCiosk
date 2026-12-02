@@ -1,6 +1,5 @@
 #include <chrono>
 #include <thread>
-#include <string>
 #include "lvgl/lvgl.h"
 #include "debug.hpp"
 
@@ -46,7 +45,8 @@ int main(){
         lv_tick_set_cb(tick);
 
         //make it so you cant type in the terminal using termios
-        int tty_fd = open("/dev/tty", O_RDWR);
+        const char *tty_path = ttyname(STDIN_FILENO);
+        int tty_fd = (tty_path != nullptr) ? open(tty_path, O_RDWR) : -1;
         #ifdef DEBUG
             if(tty_fd <= -1){debug("tty_fd is 0"); return 1;};
         #endif
