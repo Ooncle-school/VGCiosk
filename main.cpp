@@ -8,6 +8,9 @@
     #include <fcntl.h>
     #include <sys/ioctl.h>
     #include <linux/kd.h>
+    #include <termios.h>
+    #include <unistd.h>
+
 
     //called by lv_tick_set_cb to advance the clock.
     //On LV_USE_SDL it defaults something, so this is only used on linux
@@ -40,9 +43,24 @@ int main(){
         //set tick as the clock lvgl uses
         lv_tick_set_cb(tick);
 
-        //make it so you cant type in the terminal by setting graphics mode in tty1
+        //make it so you cant type in the terminal using termios
         int tty_fd = open("/dev/tty1", O_RDWR);
-        ioctl(tty_fd, KDSETMODE, KD_GRAPHICS);
+        #ifdef DEBUG
+            if(tty_fd == 0){debug("tty_fd is 0"); return 1;};
+        #endif
+
+        //create a tty descriptor struct and fill with current attributes
+        struct termios tty;
+        tcgetattr(tty_fd, &tty);
+
+        //set echo and icanon to 0 
+        tty.c_lflag &= ~(ECHO | ICANON); 
+
+        //apply new attributes
+        tcsetattr(tty_fd, TCSANOW, &tty);
+
+        //hide the cursor
+        write(tty_fd, "\033[?25l", 6);
 
         //create the display object and set it at the framebuffer
         lv_display_t *disp = lv_linux_fbdev_create();
@@ -51,30 +69,29 @@ int main(){
         #endif
         
         lv_linux_fbdev_set_file(disp, "/dev/fb0");
-        
 
-        //create touchscreen and set it at the event input
-        lv_indev_t *touch = lv_evdev_create(LV_INDEV_TYPE_POINTER, "/dev/input/event0");
-        #ifdef DEBUG
-            if(touch == nullptr){debug("touch is null"); return 1;};
-        #endif
-
-        lv_indev_set_display(touch, disp);
+        //set the mouse to nullptr so if there is no mouse the function still works
+        lv_obj_t *cursor_obj = nullptr;
 
         #ifdef MOUSE
-            //create the mouse and set it at the event input
-            lv_indev_t *mouse = lv_evdev_create(LV_INDEV_TYPE_POINTER, "/dev/input/event1");
-                #ifdef DEBUG
-                    if(mouse == nullptr){debug("mouse is null"); return 1;};
-                #endif
+            //create the mouse object
+            //lv_layer_sys makes it on top of all the elements
+            cursor_obj = lv_image_create(lv_layer_sys());
+            lv_image_set_src(cursor_obj, LV_SYMBOL_UP);
+        #endif
 
-                lv_indev_set_display(mouse, disp);
+        //bind inputs automatically
+        //should detect a touchscreen (and other inputs) if one exists
+        lv_result_t res = lv_evdev_discovery_start([](lv_indev_t *indev, lv_evdev_type_t type, void *user_data){
+            #ifdef MOUSE
+                if(type == LV_EVDEV_TYPE_REL){
+                    lv_indev_set_cursor(indev, (lv_obj_t *)user_data);
+                }
+            #endif
+        }, cursor_obj);
 
-                //create the mouse object
-                //lv_layer_sys makes it on top of all the elements
-                lv_obj_t *cursor_obj = lv_image_create(lv_layer_sys());
-                lv_image_set_src(cursor_obj, LV_SYMBOL_UP);
-                lv_indev_set_cursor(mouse, cursor_obj);
+        #ifdef DEBUG
+            if (res != LV_RESULT_OK){ debug("evdev discovery failed"); return 1; }
         #endif
     #endif
     
@@ -87,6 +104,8 @@ int main(){
     lv_obj_center(title);
 
     while (true) {
+
+        //pass it lvgl time handler every frame so it can see the time
         uint32_t time_till_next = lv_timer_handler();
         std::this_thread::sleep_for(std::chrono::milliseconds(time_till_next));
     }
