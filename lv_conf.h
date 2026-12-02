@@ -14,14 +14,27 @@
     #define LV_CONF_H
 
     #ifdef FORLINUX
+        
+        #ifdef DEBUG
+
+            #define LV_USE_LOG 1
+            #define LV_LOG_LEVEL LV_LOG_LEVEL_INFO
+            #define LV_LOG_PRINTF 1
+
+        #endif
+        
+        #define LV_MEM_SIZE (8 * 1024 * 1024)
         #define LV_USE_SDL 0
         #define LV_USE_LINUX_FBDEV 1
         #define LV_USE_EVDEV 1
         #define LV_COLOR_FORMAT_DEFAULT LV_COLOR_FORMAT_XRGB8888
+    
     #else
+
         #define LV_USE_SDL 1
         #define LV_USE_LINUX_FBDEV 0
         #define LV_USE_EVDEV 0
+
     #endif
 
     #define LV_BUILD_EXAMPLES 0
