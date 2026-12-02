@@ -1,0 +1,29 @@
+//define to enable debug features
+//#define DEBUG
+
+//define when building for linux
+#define FORLINUX
+
+//define to enable mouse
+//only works when sdl is disabled, since sdl needs a mouse
+#ifdef FORLINUX
+    #define MOUSE
+#endif
+
+#ifndef LV_CONF_H
+    #define LV_CONF_H
+
+    #ifdef FORLINUX
+        #define LV_USE_SDL 0
+        #define LV_USE_LINUX_FBDEV 1
+        #define LV_USE_EVDEV 1
+    #else
+        #define LV_USE_SDL 1
+        #define LV_USE_LINUX_FBDEV 0
+        #define LV_USE_EVDEV 0
+    #endif
+
+    #define LV_BUILD_EXAMPLES 0
+    #define LV_BUILD_DEMOS 0
+
+#endif
