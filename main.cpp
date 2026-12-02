@@ -4,6 +4,11 @@
 #include "debug.hpp"
 
 #ifdef FORLINUX
+
+    #include <fcntl.h>
+    #include <sys/ioctl.h>
+    #include <linux/kd.h>
+
     //called by lv_tick_set_cb to advance the clock.
     //On LV_USE_SDL it defaults something, so this is only used on linux
     static uint32_t tick(){
@@ -34,6 +39,10 @@ int main(){
     #else
         //set tick as the clock lvgl uses
         lv_tick_set_cb(tick);
+
+        //make it so you cant type in the terminal by setting graphics mode in tty1
+        int tty_fd = open("/dev/tty1", O_RDWR);
+        ioctl(tty_fd, KDSETMODE, KD_GRAPHICS);
 
         //create the display object and set it at the framebuffer
         lv_display_t *disp = lv_linux_fbdev_create();
