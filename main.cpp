@@ -1,5 +1,6 @@
 #include <chrono>
 #include <thread>
+#include <string>
 #include "lvgl/lvgl.h"
 #include "debug.hpp"
 
@@ -8,6 +9,7 @@
     #include <fcntl.h>
     #include <sys/ioctl.h>
     #include <linux/kd.h>
+    #include <linux/vt.h>
     #include <termios.h>
     #include <unistd.h>
 
@@ -44,9 +46,9 @@ int main(){
         lv_tick_set_cb(tick);
 
         //make it so you cant type in the terminal using termios
-        int tty_fd = open("/dev/tty1", O_RDWR);
+        int tty_fd = open("/dev/tty", O_RDWR);
         #ifdef DEBUG
-            if(tty_fd == 0){debug("tty_fd is 0"); return 1;};
+            if(tty_fd <= -1){debug("tty_fd is 0"); return 1;};
         #endif
 
         //create a tty descriptor struct and fill with current attributes
@@ -61,6 +63,15 @@ int main(){
 
         //hide the cursor
         write(tty_fd, "\033[?25l", 6);
+    
+        //get the current active vtt
+        struct vt_stat vts;
+        int result = ioctl(tty_fd, VT_GETSTATE, &vts);
+        #ifdef DEBUG 
+            if(result != 0){debug("ioctl failed"); return 1;};
+        #endif
+
+        uint16_t app_vt = vts.v_active;
 
         //create the display object and set it at the framebuffer
         lv_display_t *disp = lv_linux_fbdev_create();
@@ -91,22 +102,50 @@ int main(){
         }, cursor_obj);
 
         #ifdef DEBUG
-            if (res != LV_RESULT_OK){ debug("evdev discovery failed"); return 1; }
+            if (res != LV_RESULT_OK){ debug("evdev discovery failed"); return 1;};
         #endif
     #endif
     
     //EVERYTHING AFTER THIS IS A PLACEHOLDER
     //TODO: MAKE THE ACTUAL UI
+    
     //get the active screen
     lv_obj_t *activeScreen = lv_screen_active(); 
     lv_obj_t *title = lv_label_create(activeScreen);
     lv_label_set_text(title, "Hello, World");
     lv_obj_center(title);
 
+    //we need this in the loop
+    #ifdef FORLINUX
+        static bool wasActive;
+    #endif
+
     while (true) {
+        bool isActive = true;
+        #ifdef FORLINUX
+            //check if the current tty is active
+            result = ioctl(tty_fd, VT_GETSTATE, &vts);
+            #ifdef DEBUG
+                if(result != 0){debug("ioctl failed in main loop"); return 1;};
+            #endif
+
+            //check if the current screen
+            isActive = (vts.v_active == app_vt);
+
+            //if the current screen is active and was not active redraw it so it appears
+            if(isActive && !wasActive){
+                lv_obj_invalidate(lv_screen_active());
+                #ifdef MOUSE
+                    lv_obj_invalidate(lv_layer_sys());
+                #endif
+                }
+            wasActive = isActive;
+        #endif
 
         //pass it lvgl time handler every frame so it can see the time
+        if(isActive){
         uint32_t time_till_next = lv_timer_handler();
         std::this_thread::sleep_for(std::chrono::milliseconds(time_till_next));
+        }
     }
 }
