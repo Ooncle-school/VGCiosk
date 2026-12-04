@@ -7,7 +7,6 @@
 
     #include <fcntl.h>
     #include <sys/ioctl.h>
-    #include <linux/kd.h>
     #include <linux/vt.h>
     #include <termios.h>
     #include <unistd.h>
@@ -61,7 +60,7 @@ int main(){
         //apply new attributes
         tcsetattr(tty_fd, TCSANOW, &tty);
 
-        //hide the cursor
+        //hide the typing cursor
         write(tty_fd, "\033[?25l", 6);
     
         //get the current active vtt
@@ -90,6 +89,9 @@ int main(){
             cursor = lv_image_create(lv_layer_sys());
             lv_image_set_src(cursor, LV_SYMBOL_UP);
 
+            //create the indev
+            static lv_indev_t * mouseIndev = nullptr;
+
             //hide the mouse until first used
             lv_obj_set_hidden(cursor, true);
         #endif
@@ -97,41 +99,25 @@ int main(){
         //bind inputs automatically
         //should detect a touchscreen (and other inputs) if one exists
         lv_result_t res = lv_evdev_discovery_start([](lv_indev_t *indev, lv_evdev_type_t type, void *user_data){
-            #ifdef MOUSE
-                if(type == LV_EVDEV_TYPE_REL){
-                    lv_indev_add_event_cb(indev, [](lv_event_t *e){
+            if(type == LV_EVDEV_TYPE_REL){
+                #ifdef MOUSE
+                    if(mouseIndev == nullptr){mouseIndev = indev;};
+                    lv_indev_set_cursor(indev, (lv_obj_t *)user_data);
 
-                        //get the mouse input
-                        lv_indev_t *dev = (lv_indev_t *)lv_event_get_target(e);
+                    lv_indev_add_event_cb(indev, [](lv_event_t * event){
+                        //get cursor and device objects
+                        lv_obj_t *cursor = (lv_obj_t *)lv_event_get_user_data(event);
+                        lv_indev_t *dev = (lv_indev_t *)lv_event_get_target(event);
 
-                        //get the mouse cursor
-                        lv_obj_t *cursor = (lv_obj_t *)lv_event_get_user_data(e);
-
-                        //get the display
-                        lv_display_t *disp = lv_indev_get_display(dev);
-
-                        //get mouse position
-                        lv_point_t p;
-                        lv_indev_get_point(dev, &p);
-
-                        //if it is hidden, and moved, unhide it
-                        if(lv_obj_is_hidden(cursor)){
-                            if (p.x != 0 || p.y != 0 || lv_indev_get_state(dev) == LV_INDEV_STATE_PRESSED) {
-                                lv_obj_set_hidden(cursor, false);
-                            }
+                        //check if the mouse you disconnected was the one controling the indev
+                        if(dev == mouseIndev){
+                            //hide and clear the indev
+                            lv_obj_set_hidden(cursor, true);
+                            mouseIndev = nullptr;
                         }
-
-                        //get max x and y
-                        int32_t max_x = lv_display_get_horizontal_resolution(disp)-1;
-                        int32_t max_y = lv_display_get_vertical_resolution(disp)-1;
-
-                        //clamp to screen
-                        p.x = LV_CLAMP(0, p.x, max_x);
-                        p.y = LV_CLAMP(0, p.y, max_y);
-                        lv_obj_set_pos(cursor, p.x, p.y);
-                    }, LV_EVENT_REFRESH, user_data);
-                }
-            #endif
+                    }, LV_EVENT_DELETE, user_data);
+                #endif
+            }
         }, cursor);
 
         #ifdef DEBUG
@@ -175,10 +161,22 @@ int main(){
             wasActive = isActive;
         #endif
 
-        //pass it lvgl time handler every frame so it can see the time
+        uint32_t time_till_next = 16;
         if(isActive){
-        uint32_t time_till_next = lv_timer_handler();
+            //pass it lvgl time handler every frame so it can see the time
+            time_till_next = lv_timer_handler();
+            if(time_till_next > 10'000) time_till_next = 10'000;
+
+            //show mouse if mouse moved
+            #ifdef MOUSE
+                    if(lv_obj_is_hidden(cursor) && mouseIndev != nullptr){
+                        lv_point_t point;
+                        lv_indev_get_point(mouseIndev, &point);
+                        if(point.x != 0 || point.y != 0){ lv_obj_set_hidden(cursor, false); }
+                    }
+            #endif
+            }
+        //sleep
         std::this_thread::sleep_for(std::chrono::milliseconds(time_till_next));
-        }
     }
 }
