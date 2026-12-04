@@ -82,13 +82,16 @@ int main(){
         lv_linux_fbdev_set_file(disp, "/dev/fb0");
 
         //set the mouse to nullptr so if there is no mouse the function still works
-        lv_obj_t *cursor_obj = nullptr;
+        lv_obj_t *cursor = nullptr;
 
         #ifdef MOUSE
             //create the mouse object
             //lv_layer_sys makes it on top of all the elements
-            cursor_obj = lv_image_create(lv_layer_sys());
-            lv_image_set_src(cursor_obj, LV_SYMBOL_UP);
+            cursor = lv_image_create(lv_layer_sys());
+            lv_image_set_src(cursor, LV_SYMBOL_UP);
+
+            //hide the mouse until first used
+            lv_obj_set_hidden(cursor, true);
         #endif
 
         //bind inputs automatically
@@ -102,18 +105,41 @@ int main(){
                     #ifdef DEBUG
                         if(disp == nullptr){debug("disp is null"); return 1;};
                     #endif
-
-                    //get width and height
-                    int32_t w = lv_display_get_horizontal_resolution(disp);
-                    int32_t h = lv_display_get_vertical_resolution(disp);
-
-                    //clamp mouse to screen
-                    lv_evdev_set_calibration(indev, 0, 0, w - 1, h - 1);
-
                     lv_indev_set_cursor(indev, (lv_obj_t *)user_data);
+
+                    lv_indev_add_event_cb(indev, [](lv_event_t *e){
+
+                        //get the mouse input
+                        lv_indev_t *dev = (lv_indev_t *)lv_event_get_target(e);
+
+                        //get the mouse cursor
+                        lv_obj_t *cursor = (lv_obj_t *)lv_event_get_user_data(e);
+
+                        //get the display
+                        lv_display_t *disp = lv_indev_get_display(dev);
+
+                        //if it is hidden, unhide it (because it starts hidden, 
+                        //and the event gets triggered on move)
+                        if(lv_obj_is_hidden(cursor)){
+                            lv_obj_set_hidden(cursor, true);
+                        }
+
+                        //get max x and y
+                        int32_t max_x = lv_display_get_horizontal_resolution(disp)-1;
+                        int32_t max_y = lv_display_get_vertical_resolution(disp)-1;
+
+                        //get mouse position
+                        lv_point_t p;
+                        lv_indev_get_point(dev, &p);
+
+                        //clamp to screen
+                        p.x = LV_CLAMP(0, p.x, max_x);
+                        p.y = LV_CLAMP(0, p.y, max_y);
+                        lv_obj_set_pos(cursor, p.x, p.y);
+                    }, LV_EVENT_ALL, user_data);
                 }
             #endif
-        }, cursor_obj);
+        }, cursor);
 
         #ifdef DEBUG
             if (res != LV_RESULT_OK){ debug("evdev discovery failed"); return 1;};
