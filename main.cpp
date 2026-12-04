@@ -99,12 +99,6 @@ int main(){
         lv_result_t res = lv_evdev_discovery_start([](lv_indev_t *indev, lv_evdev_type_t type, void *user_data){
             #ifdef MOUSE
                 if(type == LV_EVDEV_TYPE_REL){
-
-
-                    lv_display_t *disp = lv_linux_fbdev_create();
-                    #ifdef DEBUG
-                        if(disp == nullptr){debug("disp is null"); return 1;};
-                    #endif
                     lv_indev_set_cursor(indev, (lv_obj_t *)user_data);
 
                     lv_indev_add_event_cb(indev, [](lv_event_t *e){
@@ -121,7 +115,7 @@ int main(){
                         //if it is hidden, unhide it (because it starts hidden, 
                         //and the event gets triggered on move)
                         if(lv_obj_is_hidden(cursor)){
-                            lv_obj_set_hidden(cursor, true);
+                            lv_obj_set_hidden(cursor, false);
                         }
 
                         //get max x and y
