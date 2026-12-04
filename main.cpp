@@ -96,6 +96,20 @@ int main(){
         lv_result_t res = lv_evdev_discovery_start([](lv_indev_t *indev, lv_evdev_type_t type, void *user_data){
             #ifdef MOUSE
                 if(type == LV_EVDEV_TYPE_REL){
+
+
+                    lv_display_t *disp = lv_linux_fbdev_create();
+                    #ifdef DEBUG
+                        if(disp == nullptr){debug("disp is null"); return 1;};
+                    #endif
+
+                    //get width and height
+                    int32_t w = lv_display_get_horizontal_resolution(disp);
+                    int32_t h = lv_display_get_vertical_resolution(disp);
+
+                    //clamp mouse to screen
+                    lv_evdev_set_calibration(indev, 0, 0, w - 1, h - 1);
+
                     lv_indev_set_cursor(indev, (lv_obj_t *)user_data);
                 }
             #endif
