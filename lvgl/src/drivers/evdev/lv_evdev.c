@@ -161,10 +161,18 @@ static void _evdev_read(lv_indev_t * indev, lv_indev_data_t * data)
     ssize_t br;
     while((br = read(dsc->fd, &in, sizeof(in))) > 0) {
         if(in.type == EV_REL) {
-            if(in.code == REL_X) dsc->root_x += in.value;
-            else if(in.code == REL_Y) dsc->root_y += in.value;
-        }
-        else if(in.type == EV_ABS) {
+            lv_display_t * disp = lv_indev_get_display(indev);
+
+            if(in.code == REL_X) {
+                int lo = lv_display_get_offset_x(disp);
+                int hi = lo + lv_display_get_horizontal_resolution(disp) - 1;
+                dsc->root_x = LV_CLAMP(lo, dsc->root_x + in.value, hi);
+            } else if(in.code == REL_Y) {
+                int lo = lv_display_get_offset_y(disp);
+                int hi = lo + lv_display_get_vertical_resolution(disp) - 1;
+                dsc->root_y = LV_CLAMP(lo, dsc->root_y + in.value, hi);
+            }
+        } else if(in.type == EV_ABS) {
 #if LV_USE_GESTURE_RECOGNITION
             if(in.code == ABS_MT_SLOT) {
                 if(in.value >= MAX_TOUCH_POINTS) {
