@@ -99,8 +99,6 @@ int main(){
         lv_result_t res = lv_evdev_discovery_start([](lv_indev_t *indev, lv_evdev_type_t type, void *user_data){
             #ifdef MOUSE
                 if(type == LV_EVDEV_TYPE_REL){
-                    lv_indev_set_cursor(indev, (lv_obj_t *)user_data);
-
                     lv_indev_add_event_cb(indev, [](lv_event_t *e){
 
                         //get the mouse input
@@ -112,25 +110,26 @@ int main(){
                         //get the display
                         lv_display_t *disp = lv_indev_get_display(dev);
 
-                        //if it is hidden, unhide it (because it starts hidden, 
-                        //and the event gets triggered on move)
+                        //get mouse position
+                        lv_point_t p;
+                        lv_indev_get_point(dev, &p);
+
+                        //if it is hidden, and moved, unhide it
                         if(lv_obj_is_hidden(cursor)){
-                            lv_obj_set_hidden(cursor, false);
+                            if (p.x != 0 || p.y != 0 || lv_indev_get_state(dev) == LV_INDEV_STATE_PRESSED) {
+                                lv_obj_set_hidden(cursor, false);
+                            }
                         }
 
                         //get max x and y
                         int32_t max_x = lv_display_get_horizontal_resolution(disp)-1;
                         int32_t max_y = lv_display_get_vertical_resolution(disp)-1;
 
-                        //get mouse position
-                        lv_point_t p;
-                        lv_indev_get_point(dev, &p);
-
                         //clamp to screen
                         p.x = LV_CLAMP(0, p.x, max_x);
                         p.y = LV_CLAMP(0, p.y, max_y);
                         lv_obj_set_pos(cursor, p.x, p.y);
-                    }, LV_EVENT_ALL, user_data);
+                    }, LV_EVENT_REFRESH, user_data);
                 }
             #endif
         }, cursor);
