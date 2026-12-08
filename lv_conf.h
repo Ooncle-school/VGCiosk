@@ -2,7 +2,7 @@
 //#define DEBUG
 
 //define when building for linux
-#define FORLINUX
+//#define FORLINUX
 
 //define to enable mouse
 //only works when sdl is disabled, since sdl needs a mouse
@@ -39,5 +39,7 @@
 
     #define LV_BUILD_EXAMPLES 0
     #define LV_BUILD_DEMOS 0
+    #define LV_USE_THEME_DEFAULT 0
+    #define LV_USE_TINY_TTF 1
 
 #endif

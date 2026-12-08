@@ -2,6 +2,8 @@
 #include <thread>
 #include "lvgl/lvgl.h"
 #include "debug.hpp"
+#include "IBMPlexSans-Medium.h"
+#include "theme.hpp"
 
 #ifdef FORLINUX
 
@@ -20,7 +22,134 @@
         return std::chrono::duration_cast<std::chrono::milliseconds>(now - start).count();
     }
 #endif
+void initScreen(lv_obj_t *activeScreen){
+    lv_obj_set_style_bg_color(activeScreen, lv_color_hex(THEME_SCREEN_COLOR), 0);
+    lv_obj_set_flex_flow(activeScreen, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_all(activeScreen, 0, 0);
+    lv_obj_set_style_pad_row(activeScreen, 0, 0);
+}
 
+//fonts
+lv_font_t *fontSmall;
+lv_font_t *fontMid;
+lv_font_t *fontLarge;
+
+//styles
+static lv_style_t buttonTopBar;
+
+//home screen
+static lv_obj_t *homeScreen;
+
+//the tabs at the top of the navbar
+static constexpr int TABCOUNT = 3;
+static constexpr const char *TABNAMES[TABCOUNT] = {"page 1", "page 2",  "page 3"};
+static lv_obj_t *navButtons[TABCOUNT];
+static lv_obj_t *pages[TABCOUNT];
+
+void createNav(lv_obj_t *activeScreen){
+
+    //create the top bar
+    lv_obj_t * topBar = lv_obj_create(activeScreen);
+    lv_obj_set_size(topBar, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_style_pad_column(topBar, THEME_TOP_PAD_HORIZONTAL, 0);
+    lv_obj_set_style_pad_row(topBar, THEME_TOP_PAD_VERTICAL, 0);
+    lv_obj_set_flex_flow(topBar, LV_FLEX_FLOW_ROW);
+
+    //create the buttons
+    for(int i = 0; i < TABCOUNT; i++){
+        navButtons[i] = lv_button_create(topBar);
+
+        //hand the index over to the cb function
+        lv_obj_add_event_cb(navButtons[i], [](lv_event_t *event){
+
+            //if the homescreen isnt hidden hide it
+            if(!lv_obj_is_hidden(homeScreen)){ lv_obj_set_hidden(homeScreen, true);};
+
+            //get the index from the event
+            uint32_t index = (uint32_t)(uintptr_t)lv_event_get_user_data(event);
+            
+            //set the state
+                for(uint32_t i = 0; i < TABCOUNT; i++){
+                if(i == index){
+                    lv_obj_add_state(navButtons[i], LV_STATE_CHECKED);
+                    lv_obj_set_hidden(pages[i], false);
+                }else{
+                    lv_obj_remove_state(navButtons[i], LV_STATE_CHECKED);
+                    lv_obj_set_hidden(pages[i], true);
+                }
+            }
+        }, LV_EVENT_CLICKED, (void *)(uintptr_t)i);
+
+        //set the style
+        lv_obj_add_style(navButtons[i], &buttonTopBar, 0);
+        lv_obj_set_style_bg_color(navButtons[i], lv_color_hex(THEME_TOP_BUTTON_SELECTED_COLOR), LV_STATE_CHECKED);
+        lv_obj_set_style_bg_opa(navButtons[i], 255, LV_STATE_CHECKED);
+
+        //create the name
+        lv_obj_t *label = lv_label_create(navButtons[i]);
+        lv_label_set_text(label, TABNAMES[i]);
+        lv_obj_set_style_text_color(label, lv_color_hex(THEME_TOP_BUTTON_TEXT_COLOR), 0);
+        lv_obj_set_style_text_font(label, THEME_TOP_BUTTON_TEXT_SIZE, 0);
+        lv_obj_center(label);
+    }
+
+    for(uint32_t i = 0; i < TABCOUNT; i++){
+        //create the pages
+        pages[i] = lv_obj_create(activeScreen);
+
+        lv_obj_set_width(pages[i], lv_pct(100));
+        lv_obj_set_flex_grow(pages[i], 1);
+        lv_obj_set_style_bg_opa(pages[i], 0, 0);
+        lv_obj_set_flex_flow(pages[i], LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_hidden(pages[i], true);
+    }
+    
+}
+
+//initialize styles and fonts
+void init(lv_obj_t *activeScreen){
+
+    initScreen(activeScreen);
+    
+    fontSmall = lv_tiny_ttf_create_data(IBMPlexSans_Medium_ttf, IBMPlexSans_Medium_ttf_len, THEME_FONT_SMALL_SIZE);
+    fontMid = lv_tiny_ttf_create_data(IBMPlexSans_Medium_ttf, IBMPlexSans_Medium_ttf_len, THEME_FONT_MID_SIZE);
+    fontLarge = lv_tiny_ttf_create_data(IBMPlexSans_Medium_ttf, IBMPlexSans_Medium_ttf_len, THEME_FONT_LARGE_SIZE);
+
+    lv_style_init(&buttonTopBar);
+    lv_style_set_bg_color(&buttonTopBar, lv_color_hex(THEME_TOP_BUTTON_COLOR));
+    lv_style_set_bg_opa(&buttonTopBar, THEME_TOP_BUTTON_OPACITY);
+    lv_style_set_radius(&buttonTopBar, THEME_TOP_BUTTON_RADIUS);
+    lv_style_set_border_width(&buttonTopBar, THEME_TOP_BUTTON_BWIDTH);
+    lv_style_set_border_color(&buttonTopBar, lv_color_hex(THEME_TOP_BUTTON_BCOLOR));
+    lv_style_set_border_opa(&buttonTopBar, THEME_TOP_BUTTON_BOPACITY);
+    lv_style_set_width(&buttonTopBar, LV_SIZE_CONTENT);
+    lv_style_set_min_width(&buttonTopBar, THEME_TOP_BUTTON_MIN_WIDTH);
+
+
+    createNav(activeScreen);
+    //init homescreen
+    homeScreen = lv_obj_create(activeScreen);
+
+    lv_obj_set_width(homeScreen, lv_pct(100));
+    lv_obj_set_flex_grow(homeScreen, 1);
+    lv_obj_set_style_bg_opa(homeScreen, 0, 0);
+    lv_obj_set_flex_flow(homeScreen, LV_FLEX_FLOW_COLUMN);
+}
+
+//placeholder
+void createHomeScreen(lv_obj_t *activeScreen){
+    
+    for(int i = 0; i < TABCOUNT; i++){
+        lv_obj_set_flex_align(pages[i], LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_t *title = lv_label_create(pages[i]);
+        lv_label_set_text_fmt(title, "%s Screen Content", TABNAMES[i]);
+    }
+
+    lv_obj_t *title = lv_label_create(homeScreen);
+    lv_label_set_text(title, "home");
+    lv_obj_set_flex_align(homeScreen, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+
+}
 
 int main(){
     //initialize lvgl
@@ -28,7 +157,7 @@ int main(){
 
     #ifndef FORLINUX
         //create a small preview window
-        lv_display_t * disp = lv_sdl_window_create(800, 480);
+        lv_display_t * disp = lv_sdl_window_create(1080, 720);
         #ifdef DEBUG
             if(disp == nullptr){debug("disp is null"); return 1;};
         #endif
@@ -124,15 +253,11 @@ int main(){
             if (res != LV_RESULT_OK){ debug("evdev discovery failed"); return 1;};
         #endif
     #endif
-    
-    //EVERYTHING AFTER THIS IS A PLACEHOLDER
-    //TODO: MAKE THE ACTUAL UI
-    
+
     //get the active screen
     lv_obj_t *activeScreen = lv_screen_active(); 
-    lv_obj_t *title = lv_label_create(activeScreen);
-    lv_label_set_text(title, "Hello, World");
-    lv_obj_center(title);
+    init(activeScreen);
+    createHomeScreen(activeScreen);
 
     //we need this in the loop
     #ifdef FORLINUX
