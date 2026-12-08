@@ -22,6 +22,7 @@
         return std::chrono::duration_cast<std::chrono::milliseconds>(now - start).count();
     }
 #endif
+
 void initScreen(lv_obj_t *activeScreen){
     lv_obj_set_style_bg_color(activeScreen, lv_color_hex(THEME_SCREEN_COLOR), 0);
     lv_obj_set_flex_flow(activeScreen, LV_FLEX_FLOW_COLUMN);
@@ -50,10 +51,79 @@ void createNav(lv_obj_t *activeScreen){
 
     //create the top bar
     lv_obj_t * topBar = lv_obj_create(activeScreen);
-    lv_obj_set_size(topBar, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_size(topBar, lv_pct(100), THEME_TOP_HEIGHT);
     lv_obj_set_style_pad_column(topBar, THEME_TOP_PAD_HORIZONTAL, 0);
     lv_obj_set_style_pad_row(topBar, THEME_TOP_PAD_VERTICAL, 0);
     lv_obj_set_flex_flow(topBar, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_bg_color(topBar, lv_color_hex(THEME_TOP_COLOR), 0);
+    lv_obj_set_flex_align(topBar, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_left(topBar, THEME_TOP_PAD_HORIZONTAL, 0);
+    lv_obj_set_style_border_side(topBar, LV_BORDER_SIDE_BOTTOM, 0);
+    lv_obj_set_style_border_width(topBar, THEME_TOP_BORDER_WIDTH, 0);
+    lv_obj_set_style_border_color(topBar, lv_color_hex(THEME_TOP_BORDER_COLOR), 0);
+
+    //create the x button
+    lv_obj_t *xButton = lv_button_create(topBar);
+    lv_obj_set_hidden(xButton, true);
+    lv_obj_set_height(xButton, THEME_TOP_X_HEIGHT);
+    lv_obj_set_style_bg_opa(xButton, 0, 0);
+
+    //update layout so that get height doesnt fail
+    lv_obj_update_layout(topBar);
+    int height =  lv_obj_get_height(xButton);
+    lv_obj_set_width(xButton, height);
+
+    //add the x symbol
+    int32_t pad = THEME_TOP_X_PAD_AMOUNT;
+    int32_t end = height-pad;
+
+    //create the lines
+    static lv_point_precise_t line1[] = { {0, 0}, {0, 0} };
+    static lv_point_precise_t line2[] = { {0, 0}, {0, 0} };
+
+    line1[0] = {(lv_value_precise_t)pad, (lv_value_precise_t)pad};
+    line1[1] = {(lv_value_precise_t)end, (lv_value_precise_t)end};
+
+    line2[0] = {(lv_value_precise_t)end, (lv_value_precise_t)pad};
+    line2[1] = {(lv_value_precise_t)pad, (lv_value_precise_t)end};
+
+    lv_obj_t *line1Obj = lv_line_create(xButton);
+    lv_line_set_points(line1Obj, line1, 2);
+    lv_obj_set_style_line_width(line1Obj, THEME_TOP_X_LINE_WIDTH, 0);
+    lv_obj_set_style_line_color(line1Obj, lv_color_hex(THEME_TOP_X_COLOR), 0);
+    lv_obj_set_style_line_rounded(line1Obj, true, 0);
+    lv_obj_set_clickable(line1Obj, false);
+
+    lv_obj_t *line2Obj = lv_line_create(xButton);
+    lv_line_set_points(line2Obj, line2, 2);
+    lv_obj_set_style_line_width(line2Obj, THEME_TOP_X_LINE_WIDTH, 0);
+    lv_obj_set_style_line_color(line2Obj, lv_color_hex(THEME_TOP_X_COLOR), 0);
+    lv_obj_set_style_line_rounded(line2Obj, true, 0);
+    lv_obj_set_clickable(line2Obj, false);
+
+    //align xButton to top right
+    lv_obj_set_ignore_layout(xButton, true);
+    lv_obj_align(xButton, LV_ALIGN_RIGHT_MID, 0, 0);
+
+    //callback
+    lv_obj_add_event_cb(xButton, [](lv_event_t *event){
+
+        lv_obj_t *xButton = lv_event_get_target_obj(event);
+        lv_obj_t **navButtons = (lv_obj_t **)lv_event_get_user_data(event);
+
+        //reset the state
+        for(uint32_t i = 0; i < TABCOUNT; i++){
+            if(lv_obj_has_state(navButtons[i], LV_STATE_CHECKED)){
+                lv_obj_remove_state(navButtons[i], LV_STATE_CHECKED);
+                lv_obj_set_hidden(pages[i], true);
+            }
+        }
+
+        //set to homescreen
+        lv_obj_set_hidden(homeScreen, false);
+        lv_obj_set_hidden(xButton, true);
+
+    }, LV_EVENT_CLICKED, navButtons);
 
     //create the buttons
     for(int i = 0; i < TABCOUNT; i++){
@@ -62,28 +132,46 @@ void createNav(lv_obj_t *activeScreen){
         //hand the index over to the cb function
         lv_obj_add_event_cb(navButtons[i], [](lv_event_t *event){
 
-            //if the homescreen isnt hidden hide it
-            if(!lv_obj_is_hidden(homeScreen)){ lv_obj_set_hidden(homeScreen, true);};
+            lv_obj_t *xButton = (lv_obj_t *)lv_event_get_user_data(event);
 
-            //get the index from the event
-            uint32_t index = (uint32_t)(uintptr_t)lv_event_get_user_data(event);
+            // Subtract 1 because xButton is child index 0 in topBar
+            lv_obj_t *clickedBtn = lv_event_get_target_obj(event);
+            uint32_t index = lv_obj_get_index(clickedBtn) - 1;
+
+            //if the homescreen isnt hidden hide it
+            if(!lv_obj_is_hidden(homeScreen)){ 
+                lv_obj_set_hidden(homeScreen, true);
+                lv_obj_set_hidden(xButton, false);
+            }
             
             //set the state
-                for(uint32_t i = 0; i < TABCOUNT; i++){
-                if(i == index){
-                    lv_obj_add_state(navButtons[i], LV_STATE_CHECKED);
-                    lv_obj_set_hidden(pages[i], false);
+            for(uint32_t j = 0; j < TABCOUNT; j++){
+                if(j == index){
+                    lv_obj_add_state(navButtons[j], LV_STATE_CHECKED);
+                    lv_obj_set_hidden(pages[j], false);
                 }else{
-                    lv_obj_remove_state(navButtons[i], LV_STATE_CHECKED);
-                    lv_obj_set_hidden(pages[i], true);
+                    lv_obj_remove_state(navButtons[j], LV_STATE_CHECKED);
+                    lv_obj_set_hidden(pages[j], true);
                 }
             }
-        }, LV_EVENT_CLICKED, (void *)(uintptr_t)i);
+        }, LV_EVENT_CLICKED, xButton);
 
         //set the style
         lv_obj_add_style(navButtons[i], &buttonTopBar, 0);
         lv_obj_set_style_bg_color(navButtons[i], lv_color_hex(THEME_TOP_BUTTON_SELECTED_COLOR), LV_STATE_CHECKED);
+
+        //TODO: move to the style
+        #ifdef THEME_TOP_BUTTON_SELECTED_SHADOW
+            lv_obj_set_style_shadow_width(navButtons[i], THEME_TOP_BUTTON_SELECTED_SHADOW_WIDTH, LV_STATE_CHECKED);
+            lv_obj_set_style_shadow_opa(navButtons[i], THEME_TOP_BUTTON_SELECTED_SHADOW_OPACITY, LV_STATE_CHECKED);
+            lv_obj_set_style_shadow_color(navButtons[i], lv_color_hex(THEME_TOP_BUTTON_SELECTED_SHADOW_COLOR), LV_STATE_CHECKED);
+            lv_obj_set_style_shadow_offset_y(navButtons[i], THEME_TOP_BUTTON_SELECTED_SHADOW_OFFSET_Y, LV_STATE_CHECKED);
+        #endif
         lv_obj_set_style_bg_opa(navButtons[i], 255, LV_STATE_CHECKED);
+        #ifdef THEME_TOP_BUTTON_BCHECKED_ONLY
+            lv_obj_set_style_border_width(navButtons[i], 0, 0);
+            lv_obj_set_style_border_width(navButtons[i], THEME_TOP_BUTTON_BWIDTH, LV_STATE_CHECKED);
+        #endif
 
         //create the name
         lv_obj_t *label = lv_label_create(navButtons[i]);
@@ -108,8 +196,6 @@ void createNav(lv_obj_t *activeScreen){
 
 //initialize styles and fonts
 void init(lv_obj_t *activeScreen){
-
-    initScreen(activeScreen);
     
     fontSmall = lv_tiny_ttf_create_data(IBMPlexSans_Medium_ttf, IBMPlexSans_Medium_ttf_len, THEME_FONT_SMALL_SIZE);
     fontMid = lv_tiny_ttf_create_data(IBMPlexSans_Medium_ttf, IBMPlexSans_Medium_ttf_len, THEME_FONT_MID_SIZE);
@@ -119,12 +205,15 @@ void init(lv_obj_t *activeScreen){
     lv_style_set_bg_color(&buttonTopBar, lv_color_hex(THEME_TOP_BUTTON_COLOR));
     lv_style_set_bg_opa(&buttonTopBar, THEME_TOP_BUTTON_OPACITY);
     lv_style_set_radius(&buttonTopBar, THEME_TOP_BUTTON_RADIUS);
-    lv_style_set_border_width(&buttonTopBar, THEME_TOP_BUTTON_BWIDTH);
+    #ifndef THEME_TOP_BUTTON_NO_BORDER
+        lv_style_set_border_width(&buttonTopBar, THEME_TOP_BUTTON_BWIDTH);
+    #endif
     lv_style_set_border_color(&buttonTopBar, lv_color_hex(THEME_TOP_BUTTON_BCOLOR));
     lv_style_set_border_opa(&buttonTopBar, THEME_TOP_BUTTON_BOPACITY);
     lv_style_set_width(&buttonTopBar, LV_SIZE_CONTENT);
     lv_style_set_min_width(&buttonTopBar, THEME_TOP_BUTTON_MIN_WIDTH);
-
+    lv_style_set_min_height(&buttonTopBar, THEME_TOP_BUTTON_MIN_HEIGHT);
+    initScreen(activeScreen);
 
     createNav(activeScreen);
     //init homescreen
@@ -152,6 +241,9 @@ void createHomeScreen(lv_obj_t *activeScreen){
 }
 
 int main(){
+    #ifdef _WIN32
+        _putenv("SDL_WINDOWS_DPI_AWARENESS=permonitorv2");
+    #endif
     //initialize lvgl
     lv_init();
 
