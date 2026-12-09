@@ -71,3 +71,6 @@ Testing/
 
 # linux thing that doesnt have a file extension
 vgciosk
+
+# the text database
+people.txt

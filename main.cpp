@@ -4,6 +4,10 @@
 #include "debug.hpp"
 #include "IBMPlexSans-Medium.h"
 #include "theme.hpp"
+#include <fstream>
+#include <string>
+#include <vector>
+#include <algorithm>
 
 #ifdef FORLINUX
 
@@ -22,12 +26,46 @@
         return std::chrono::duration_cast<std::chrono::milliseconds>(now - start).count();
     }
 #endif
+//helper functions
+std::string toLower(std::string string){
+    std::transform(string.begin(), string.end(), string.begin(), [](unsigned char c){return std::tolower(c);});
+    return string;
+}
+#define STRINGIFYIMPL(x) #x
+#define STRINGIFYMACRO(x) STRINGIFYIMPL(x)
 
+//init the screen
 void initScreen(lv_obj_t *activeScreen){
     lv_obj_set_style_bg_color(activeScreen, lv_color_hex(THEME_SCREEN_COLOR), 0);
     lv_obj_set_flex_flow(activeScreen, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_all(activeScreen, 0, 0);
     lv_obj_set_style_pad_row(activeScreen, 0, 0);
+}
+
+//load the database of people into a vector
+std::vector<std::string> people;
+void initPeople(){
+    std::ifstream nameDatabase("people.txt");
+    #ifdef DEBUG
+        if(!nameDatabase.is_open()){debug("couldnt open name database"); return;};
+    #endif
+    std::string line;
+    while(std::getline(nameDatabase, line)){
+        
+        //remove carrige returns from windows
+        if(!line.empty() && line.back() == '\r'){
+            line.pop_back();
+        }
+
+        //find first non commented non blank line
+        size_t firstChar = line.find_first_not_of(" \t");
+        if(firstChar == std::string::npos || line.compare(firstChar, 2, "//") == 0){
+            continue;
+        }
+        //remove the whitespace
+        size_t lastChar = line.find_last_not_of(" \t");
+        people.emplace_back(line.substr(firstChar, lastChar - firstChar + 1));
+    }
 }
 
 //fonts
@@ -41,9 +79,12 @@ static lv_style_t buttonTopBar;
 //home screen
 static lv_obj_t *homeScreen;
 
+//signin input
+lv_obj_t *signInInput;
+
 //the tabs at the top of the navbar
 static constexpr int TABCOUNT = 3;
-static constexpr const char *TABNAMES[TABCOUNT] = {"page 1", "page 2",  "page 3"};
+static constexpr const char *TABNAMES[TABCOUNT] = {"Sign In", "page 2",  "page 3"};
 static lv_obj_t *navButtons[TABCOUNT];
 static lv_obj_t *pages[TABCOUNT];
 
@@ -114,6 +155,9 @@ void createNav(lv_obj_t *activeScreen){
         //reset the state
         for(uint32_t i = 0; i < TABCOUNT; i++){
             if(lv_obj_has_state(navButtons[i], LV_STATE_CHECKED)){
+                if(i == 0 && signInInput != nullptr){
+                    lv_textarea_set_text(signInInput, "");
+                }
                 lv_obj_remove_state(navButtons[i], LV_STATE_CHECKED);
                 lv_obj_set_hidden(pages[i], true);
             }
@@ -150,6 +194,9 @@ void createNav(lv_obj_t *activeScreen){
                     lv_obj_add_state(navButtons[j], LV_STATE_CHECKED);
                     lv_obj_set_hidden(pages[j], false);
                 }else{
+                    if(j == 0 && signInInput != nullptr){
+                        lv_textarea_set_text(signInInput, "");
+                    }
                     lv_obj_remove_state(navButtons[j], LV_STATE_CHECKED);
                     lv_obj_set_hidden(pages[j], true);
                 }
@@ -189,11 +236,98 @@ void createNav(lv_obj_t *activeScreen){
         lv_obj_set_flex_grow(pages[i], 1);
         lv_obj_set_style_bg_opa(pages[i], 0, 0);
         lv_obj_set_flex_flow(pages[i], LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_flex_align(pages[i], LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
         lv_obj_set_hidden(pages[i], true);
+
+        lv_obj_set_scrollable(pages[i], false);
+
+        lv_obj_set_style_pad_top(pages[i], THEME_TOP_SCREEN_PADDING, 0);
     }
     
 }
+//create the signin page
+void createSignIn(){
+     signInInput = lv_textarea_create(pages[0]);
 
+    lv_obj_set_size(signInInput, THEME_SIGNIN_INPUT_WIDTH, THEME_SIGNIN_INPUT_LENGTH);
+    
+    lv_obj_set_style_pad_hor(signInInput, THEME_SIGNIN_INPUT_PADDING_WIDTH, 0);
+    lv_obj_set_style_pad_ver(signInInput, THEME_SIGNIN_INPUT_PADDING_LENGTH, 0);
+
+    lv_obj_set_style_text_font(signInInput, THEME_SIGNIN_INPUT_FONT, 0);
+    lv_textarea_set_placeholder_text(signInInput, STRINGIFYMACRO(THEME_SIGNIN_INPUT_DEFAULT_TEXT));
+    lv_textarea_set_one_line(signInInput, true);
+
+    lv_obj_set_style_border_width(signInInput, THEME_SIGNIN_INPUT_BTHICKNESS, 0);
+    lv_obj_set_style_border_color(signInInput, lv_color_hex(THEME_SIGNIN_INPUT_BCOLOR), 0);
+
+    lv_obj_t *searchOutput = lv_label_create(pages[0]);
+    lv_obj_add_event_cb(signInInput, [](lv_event_t *event){
+        lv_obj_t *output = (lv_obj_t *)lv_event_get_user_data(event);
+        lv_obj_t *signInInput = lv_event_get_target_obj(event);
+
+        //use Jaro–Winkler algorithm to produce results
+        std::string input = toLower(lv_textarea_get_text(signInInput));
+        int inputSize = input.size();
+        int peopleSize = people.size();
+        std::vector<double> scores; 
+        scores.reserve(peopleSize);
+        for(int i = 0; i < peopleSize; i++){
+
+            std::string current = toLower(people[i]);
+            if(current == input){scores.push_back(1.0f); continue;};
+            int currentSize = current.size();
+            int window = std::max(0, (std::max(inputSize, currentSize)/2)-1);
+            
+            std::vector<uint8_t> inputMatched(inputSize, 0);
+            std::vector<uint8_t> currentMatched(currentSize, 0);
+            int matches = 0;
+            for(int k = 0; k < inputSize; k++){
+
+                int start = std::max(0, k - window);
+                int end = std::min(currentSize - 1, k + window);
+
+                for(int j = start; j <= end; j++){
+
+                    if(!currentMatched[j] && current[j] == input[k]){
+                        inputMatched[k] = 1;
+                        currentMatched[j] = 1;
+                        matches++;
+                        break;
+                    }
+                }
+            }
+
+            if(matches == 0){scores.push_back(0.0f); continue;};
+
+            int currentIndex = 0;
+            double mismatches = 0;
+            for(int k = 0; k < inputSize; k++){
+
+                if(inputMatched[k] == 0){continue;};
+                
+                for(; currentMatched[currentIndex] == 0; currentIndex++);
+
+                if(input[k] != current[currentIndex]){mismatches++;};
+
+                currentIndex++;
+            }
+            mismatches/=2.0f;
+            double final = (matches / (double)inputSize + matches / (double)currentSize + (matches - mismatches) / (double)matches)/3.0f;
+            int prefix;
+            for(prefix = 0; prefix < std::min(std::min(inputSize, currentSize), 4) && (input[prefix] == current[prefix]); prefix++);
+            final += (prefix * 0.1 * (1.0 - final));
+            scores.push_back(final);
+        }
+        auto highest = std::max_element(scores.begin(), scores.end());
+        auto index = std::distance(scores.begin(), highest);
+        lv_label_set_text(output, people[index].c_str());
+
+    }, LV_EVENT_VALUE_CHANGED, searchOutput);
+
+    lv_obj_t *keyboard = lv_keyboard_create(pages[0]);
+    lv_keyboard_set_textarea(keyboard, signInInput);
+}
 //initialize styles and fonts
 void init(lv_obj_t *activeScreen){
     
@@ -223,17 +357,14 @@ void init(lv_obj_t *activeScreen){
     lv_obj_set_flex_grow(homeScreen, 1);
     lv_obj_set_style_bg_opa(homeScreen, 0, 0);
     lv_obj_set_flex_flow(homeScreen, LV_FLEX_FLOW_COLUMN);
+
+    initPeople();
+    createSignIn();
 }
 
 //placeholder
 void createHomeScreen(lv_obj_t *activeScreen){
     
-    for(int i = 0; i < TABCOUNT; i++){
-        lv_obj_set_flex_align(pages[i], LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-        lv_obj_t *title = lv_label_create(pages[i]);
-        lv_label_set_text_fmt(title, "%s Screen Content", TABNAMES[i]);
-    }
-
     lv_obj_t *title = lv_label_create(homeScreen);
     lv_label_set_text(title, "home");
     lv_obj_set_flex_align(homeScreen, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -249,7 +380,7 @@ int main(){
 
     #ifndef FORLINUX
         //create a small preview window
-        lv_display_t * disp = lv_sdl_window_create(1080, 720);
+        lv_display_t * disp = lv_sdl_window_create(1920, 1080);
         #ifdef DEBUG
             if(disp == nullptr){debug("disp is null"); return 1;};
         #endif
