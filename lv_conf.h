@@ -23,7 +23,6 @@
 
         #endif
         
-        #define LV_MEM_SIZE (8 * 1024 * 1024)
         #define LV_USE_SDL 0
         #define LV_USE_LINUX_FBDEV 1
         #define LV_USE_EVDEV 1
@@ -39,7 +38,12 @@
 
     #define LV_BUILD_EXAMPLES 0
     #define LV_BUILD_DEMOS 0
+    
     #define LV_USE_THEME_DEFAULT 0
     #define LV_USE_TINY_TTF 1
+
+    #define LV_MEM_SIZE (8 * 1024 * 1024)
+
+    #define STBTT_assert(x) ((void)0)
 
 #endif

@@ -245,6 +245,77 @@ void createNav(lv_obj_t *activeScreen){
     }
     
 }
+
+//keyboard
+constexpr auto K1 = static_cast<lv_buttonmatrix_ctrl_t>(LV_BUTTONMATRIX_CTRL_POPOVER | 1);
+constexpr auto M1  = static_cast<lv_buttonmatrix_ctrl_t>(LV_KEYBOARD_CTRL_BUTTON_FLAGS | 1);
+constexpr auto M7 = static_cast<lv_buttonmatrix_ctrl_t>(LV_KEYBOARD_CTRL_BUTTON_FLAGS | 7);
+
+static const char *kb_map_lc[] = {
+    "q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "\n",
+    "a", "s", "d", "f", "g", "h", "j", "k", "l", LV_SYMBOL_BACKSPACE, "\n",
+    "ABC", "z", "x", "c", "v", "b", "n", "m", "-", "'", "\n",
+    LV_SYMBOL_LEFT, " ", ".", LV_SYMBOL_RIGHT, ""
+};
+
+static const char *kb_map_uc[] = {
+    "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "\n",
+    "A", "S", "D", "F", "G", "H", "J", "K", "L", LV_SYMBOL_BACKSPACE, "\n",
+    "abc", "Z", "X", "C", "V", "B", "N", "M", "-", "'", "\n",
+    LV_SYMBOL_LEFT, " ", ".", LV_SYMBOL_RIGHT, ""
+};
+
+static const lv_buttonmatrix_ctrl_t kb_ctrl[] = {
+    K1, K1, K1, K1, K1, K1, K1, K1, K1, K1,  
+    K1, K1, K1, K1, K1, K1, K1, K1, K1, M1,  
+    M1, K1, K1, K1, K1, K1, K1, K1, M1, M1,  
+    M1, M7, M1, M1                          
+};
+
+//avoid warnings about bitwise operations on enums
+const lv_style_selector_t secondKeySel = static_cast<lv_style_selector_t>(LV_PART_ITEMS) | LV_STATE_CHECKED;
+
+lv_obj_t * initKeyboard(lv_obj_t *screen){
+    lv_obj_t *keyboard = lv_keyboard_create(screen);
+
+    lv_keyboard_set_map(keyboard, LV_KEYBOARD_MODE_TEXT_LOWER, kb_map_lc, kb_ctrl);
+    lv_keyboard_set_map(keyboard, LV_KEYBOARD_MODE_TEXT_UPPER, kb_map_uc, kb_ctrl);
+
+    lv_keyboard_set_textarea(keyboard, signInInput);
+    lv_obj_set_height(keyboard, THEME_KEYBOARD_HEIGHT);
+    lv_obj_set_style_text_font(keyboard, THEME_KEYBOARD_TEXT_SIZE, LV_PART_ITEMS);
+    lv_obj_set_style_text_color(keyboard, lv_color_hex(THEME_KEYBOARD_TEXT_COLOR), LV_PART_ITEMS);
+
+    lv_obj_set_style_bg_color(keyboard, lv_color_hex(THEME_KEYBOARD_COLOR), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(keyboard, THEME_KEYBOARD_OPACITY, LV_PART_MAIN);
+
+    lv_obj_set_style_border_color(keyboard, lv_color_hex(THEME_KEYBOARD_BCOLOR), LV_PART_MAIN);
+    lv_obj_set_style_border_width(keyboard, THEME_KEYBOARD_BTHICKNESS, LV_PART_MAIN);
+    lv_obj_set_style_border_opa(keyboard, THEME_KEYBOARD_BOPACITY, LV_PART_MAIN);
+
+    lv_obj_set_style_pad_ver(keyboard, THEME_KEYBOARD_VERTICAL_PADDING, LV_PART_MAIN);
+    lv_obj_set_style_pad_hor(keyboard, THEME_KEYBOARD_HORIZONTAL_PADDING, LV_PART_MAIN);
+    lv_obj_set_style_pad_row(keyboard, THEME_KEYBOARD_VERTICAL_PADDING, LV_PART_MAIN);
+    lv_obj_set_style_pad_column(keyboard, THEME_KEYBOARD_HORIZONTAL_PADDING, LV_PART_MAIN);
+
+    lv_obj_set_style_radius(keyboard, THEME_KEYBOARD_KEY_RADIUS, LV_PART_ITEMS);
+    lv_obj_set_style_bg_color(keyboard, lv_color_hex(THEME_KEYBOARD_KEY_MAIN_COLOR), LV_PART_ITEMS);
+    lv_obj_set_style_bg_opa(keyboard, THEME_KEYBOARD_KEY_MAIN_OPACITY, LV_PART_ITEMS);
+
+    lv_obj_set_style_border_color(keyboard, lv_color_hex(THEME_KEYBOARD_KEY_MAIN_BCOLOR), LV_PART_ITEMS);
+    lv_obj_set_style_border_width(keyboard, THEME_KEYBOARD_KEY_MAIN_BTHICKNESS, LV_PART_ITEMS);
+    lv_obj_set_style_border_opa(keyboard, THEME_KEYBOARD_KEY_MAIN_BOPACITY, LV_PART_ITEMS);
+
+    lv_obj_set_style_bg_color(keyboard, lv_color_hex(THEME_KEYBOARD_KEY_SECOND_COLOR), secondKeySel);
+    lv_obj_set_style_bg_opa(keyboard, THEME_KEYBOARD_KEY_SECOND_OPACITY, secondKeySel);
+
+    lv_obj_set_style_border_color(keyboard, lv_color_hex(THEME_KEYBOARD_KEY_SECOND_BCOLOR), secondKeySel);
+    lv_obj_set_style_border_width(keyboard, THEME_KEYBOARD_KEY_SECOND_BTHICKNESS, secondKeySel);
+    lv_obj_set_style_border_opa(keyboard, THEME_KEYBOARD_KEY_SECOND_BOPACITY, secondKeySel);
+
+    return keyboard;
+}
+
 //create the signin page
 void createSignIn(){
      signInInput = lv_textarea_create(pages[0]);
@@ -261,13 +332,16 @@ void createSignIn(){
     lv_obj_set_style_border_width(signInInput, THEME_SIGNIN_INPUT_BTHICKNESS, 0);
     lv_obj_set_style_border_color(signInInput, lv_color_hex(THEME_SIGNIN_INPUT_BCOLOR), 0);
 
-    lv_obj_t *searchOutput = lv_label_create(pages[0]);
+    initKeyboard(pages[0]);
+
+
     lv_obj_add_event_cb(signInInput, [](lv_event_t *event){
-        lv_obj_t *output = (lv_obj_t *)lv_event_get_user_data(event);
+        int topOutput[4];
         lv_obj_t *signInInput = lv_event_get_target_obj(event);
 
         //use Jaro–Winkler algorithm to produce results
         std::string input = toLower(lv_textarea_get_text(signInInput));
+        if(input == ""){return;};
         int inputSize = input.size();
         int peopleSize = people.size();
         std::vector<double> scores; 
@@ -321,12 +395,11 @@ void createSignIn(){
         }
         auto highest = std::max_element(scores.begin(), scores.end());
         auto index = std::distance(scores.begin(), highest);
-        lv_label_set_text(output, people[index].c_str());
 
-    }, LV_EVENT_VALUE_CHANGED, searchOutput);
-
-    lv_obj_t *keyboard = lv_keyboard_create(pages[0]);
-    lv_keyboard_set_textarea(keyboard, signInInput);
+        int count = std::min((int)scores.size(), 4); 
+        std::partial_sort_copy(scores.begin(), scores.end(), topOutput, topOutput + count, std::greater<int>());
+    
+    }, LV_EVENT_VALUE_CHANGED, nullptr);
 }
 //initialize styles and fonts
 void init(lv_obj_t *activeScreen){
@@ -334,6 +407,10 @@ void init(lv_obj_t *activeScreen){
     fontSmall = lv_tiny_ttf_create_data(IBMPlexSans_Medium_ttf, IBMPlexSans_Medium_ttf_len, THEME_FONT_SMALL_SIZE);
     fontMid = lv_tiny_ttf_create_data(IBMPlexSans_Medium_ttf, IBMPlexSans_Medium_ttf_len, THEME_FONT_MID_SIZE);
     fontLarge = lv_tiny_ttf_create_data(IBMPlexSans_Medium_ttf, IBMPlexSans_Medium_ttf_len, THEME_FONT_LARGE_SIZE);
+
+    fontSmall->fallback = LV_FONT_DEFAULT;
+    fontMid->fallback = LV_FONT_DEFAULT;
+    fontLarge->fallback = LV_FONT_DEFAULT;
 
     lv_style_init(&buttonTopBar);
     lv_style_set_bg_color(&buttonTopBar, lv_color_hex(THEME_TOP_BUTTON_COLOR));

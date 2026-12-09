@@ -12,7 +12,6 @@ set(LV_BUILD_DEMOS OFF CACHE BOOL "" FORCE)
 set(CONFIG_LV_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(CONFIG_LV_BUILD_DEMOS OFF CACHE BOOL "" FORCE)
 
-
 add_subdirectory(lvgl)
 
 add_executable(vgciosk main.cpp)
