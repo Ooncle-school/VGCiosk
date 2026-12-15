@@ -42,8 +42,11 @@
     #define LV_USE_THEME_DEFAULT 0
     #define LV_USE_TINY_TTF 1
 
-    #define LV_MEM_SIZE (8 * 1024 * 1024)
+    #define LV_MEM_SIZE (80 * 1024 * 1024)
+    #define LV_DRAW_SW_LAYER_SIMPLE_BUF_SIZE (640 * 1024)   
 
     #define STBTT_assert(x) ((void)0)
+
+    #define LV_FONT_MONTSERRAT_32 1
 
 #endif
