@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <chrono>
 #include <format>
+#include <filesystem>
 
 #ifdef FORLINUX
 
@@ -74,8 +75,18 @@ void initScreen(lv_obj_t *activeScreen){
 
 //load the database of people into a vector
 std::vector<std::string> people;
+//gets the current dir of vgciosl
+std::filesystem::path getExeDir(){
+    #ifdef _WIN32
+        wchar_t buf[MAX_PATH];
+        GetModuleFileNameW(NULL, buf, MAX_PATH);
+        return std::filesystem::path(buf).parent_path();
+    #else
+        return std::filesystem::canonical("/proc/self/exe").parent_path();
+    #endif
+}
 void initPeople(){
-    std::ifstream nameDatabase("people.txt");
+    std::ifstream nameDatabase(getExeDir() / "people.txt");
     #ifdef DEBUG
         if(!nameDatabase.is_open()){debug("couldnt open name database"); return;};
     #endif
