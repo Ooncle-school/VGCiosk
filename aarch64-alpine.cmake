@@ -10,6 +10,4 @@ set(CMAKE_CXX_COMPILER "${TOOLCHAIN_PATH}/aarch64-buildroot-linux-musl-g++")
 set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
 set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
 set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
-add_link_options(-static-libstdc++ -static-libgcc)
-
-add_link_options(-static)
+add_link_options(-static-libstdc++ -Wl,-Bstatic -lgcc -lgcc_eh -Wl,-Bdynamic)
