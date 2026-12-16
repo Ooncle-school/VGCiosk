@@ -272,6 +272,7 @@ device c3{.name = "Computer C", .type = DEVICE_COMPUTER};
 device c4{.name = "Computer D", .type = DEVICE_COMPUTER};
 device s{.name = "Switch", .type = DEVICE_SWITCH};
 std::vector<device> devices{c1, c2, c3, c4, s};
+//do we want a tv sign in? what have we decided about that in the certification
 
 #define THEME_SIGNIN_FORM_DEVICE_DD_WIDTH lv_pct(25)
 #define THEME_SIGNIN_FORM_DEVICE_DD_HEIGHT LV_SIZE_CONTENT
