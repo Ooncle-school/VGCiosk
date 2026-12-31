@@ -20,7 +20,16 @@
 #define THEME_FONT_LARGER_SIZE 40
 #define THEME_FONT_HUGE_SIZE 50
 
+//had to add this here for initPopupStyle
+lv_font_t *fontSmall;
+lv_font_t *fontMid;
+lv_font_t *fontLarge;
+lv_font_t *fontLarger;
+lv_font_t *fontHuge;
+
 //choose from these macros
+//TODO: replace the macro with the actual variable name 
+//now that the things are declared in this file
 #define THEME_FONT_SMALL fontSmall
 #define THEME_FONT_MID fontMid
 #define THEME_FONT_LARGE fontLarge
@@ -202,7 +211,7 @@
 
 #define THEME_SIGNIN_FORM_CONFIRM_TEXT "Confirm"
 #define THEME_SIGNIN_FORM_CONFIRM_TEXT_COLOR 0x000000
-#define THEME_SIGNIN_FORM_CONFIRM_TEXT_SIZE THEME_FONT_LARGE
+#define THEME_SIGNIN_FORM_CONFIRM_TEXT_SIZE THEME_FONT_LARGER
 
 #define THEME_SIGNIN_FORM_CONFIRM_BCOLOR 0xC9B65B
 #define THEME_SIGNIN_FORM_CONFIRM_BOPACITY 255
@@ -263,6 +272,11 @@
 #define THEME_SIGNIN_FORM_AOT_SLIDER_LABEL_FONT THEME_FONT_SMALL
 #define THEME_SIGNIN_FORM_AOT_SLIDER_LABEL_FONT_COLOR 0x000000
 
+#define THEME_SIGNIN_FORM_AOT_SLIDER_LABEL_AMOUNT_FONT THEME_FONT_LARGE
+#define THEME_SIGNIN_FORM_AOT_SLIDER_LABEL_AMOUNT_FONT_COLOR 0x000000
+
+#define THEME_SIGNIN_FORM_AOT_SLIDER_LABEL_AMOUNT_SPACER_SIZE lv_pct(5)
+
 #define THEME_SIGNIN_FORM_DEVICE_LABEL_TEXT "Device"
 
 //devices in the dropdown
@@ -288,8 +302,8 @@ std::vector<device> devices{c1, c2, c3, c4, s};
 #define THEME_SIGNIN_FORM_EDU_REASON_INPUT_FONT THEME_FONT_LARGE
 #define THEME_SIGNIN_FORM_EDU_REASON_INPUT_FONT_COLOR 0x000000
 
-#define THEME_SIGNIN_FORM_EDU_REASON_INPUT_BCOLOR 0xFFFFFF
-#define THEME_SIGNIN_FORM_EDU_REASON_INPUT_BTHICKNESS 2
+#define THEME_SIGNIN_FORM_EDU_REASON_INPUT_BCOLOR 0x000000
+#define THEME_SIGNIN_FORM_EDU_REASON_INPUT_BTHICKNESS 1
 #define THEME_SIGNIN_FORM_EDU_REASON_INPUT_BOPACITY 255
 
 #define THEME_SIGNIN_FORM_EDU_REASON_INPUT_COLOR 0xF6F6F6
@@ -317,7 +331,11 @@ std::vector<device> devices{c1, c2, c3, c4, s};
 #define THEME_SIGNIN_FORM_CB_CHECK_COLOR 0x000000
 
 #define THEME_SIGNIN_FORM_CB_CHECK_FONT_SIZE THEME_FONT_LARGE
- 
+
+#define THEME_SIGNIN_FORM_GREYED_OUT_COLOR 0x888888
+#define THEME_SIGNIN_FORM_GREYED_OUT_BCOLOR 0x666666
+#define THEME_SIGNIN_FORM_GREYED_OUT_TCOLOR 0x444444
+
 //dd is dropdown
 #define THEME_SIGNIN_FORM_DD_TEXT_SIZE THEME_FONT_LARGE
 #define THEME_SIGNIN_FORM_DD_TEXT_COLOR 0x000000
@@ -342,5 +360,112 @@ std::vector<device> devices{c1, c2, c3, c4, s};
 #define THEME_SIGNIN_FORM_DD_SELECTED_COLOR 0xDDDDDD
 #define THEME_SIGNIN_FORM_DD_SELECTED_OPACITY 255
 
+struct popupStyle{
+    int padFromScreenTop;
+    lv_color_t backdropColor;
+    uint8_t backdropOpacity;
+    int popupSizeX;
+    int popupSizeY;
+    int padSides;
+    int padRow;
+    lv_color_t color;
+    uint8_t opacity;
+    lv_color_t bColor;
+    int bThickness;
+    uint8_t bOpacity;
+    int radius;
+    int headerSizeX;
+    int headerSizeY;
+    std::string title;
+    lv_font_t *titleFont;
+    lv_color_t titleColor;
+    int closeButtonX;
+    int closeButtonY;
+    int closeButtonPad;
+    int closeButtonLineWidth;
+    lv_color_t closeButtonColor;
+    int textInputX;
+    int textInputY;
+    std::string placeholderText;
+    lv_font_t *textInputFont;
+    lv_color_t textInputFontColor;
+    lv_color_t textInputColor;
+    uint8_t textInputOpacity;
+    lv_color_t textInputBColor;
+    uint8_t textInputBOpacity;
+    int textInputBThickness;
+    lv_font_t *confirmLabelFont;
+    lv_color_t confirmLabelFontColor;
+    std::string confirmLabelText;
+    int confirmButtonX;
+    int confirmButtonY;
+    lv_color_t confirmButtonColor;
+    uint8_t confirmButtonOpacity;
+    lv_color_t confirmButtonBColor;
+    uint8_t confirmButtonBOpacity;
+    int confirmButtonBThickness;
+    int confirmButtonRadius;
+};
+
+static popupStyle THEME_SIGNIN_FORM_EDU_POPUP;
+//it needs the fonts to exist because it isnt a macro
+void initPopupStyles(){
+    THEME_SIGNIN_FORM_EDU_POPUP.padFromScreenTop = lv_pct(15);
+    THEME_SIGNIN_FORM_EDU_POPUP.backdropColor = lv_color_hex(0x000000);
+    THEME_SIGNIN_FORM_EDU_POPUP.backdropOpacity = 75;
+    THEME_SIGNIN_FORM_EDU_POPUP.popupSizeX = lv_pct(50);
+    THEME_SIGNIN_FORM_EDU_POPUP.popupSizeY = lv_pct(35);
+    THEME_SIGNIN_FORM_EDU_POPUP.padSides = 10;
+    THEME_SIGNIN_FORM_EDU_POPUP.padRow = 50;
+    THEME_SIGNIN_FORM_EDU_POPUP.color = lv_color_hex(0xCCCCCC);
+    THEME_SIGNIN_FORM_EDU_POPUP.opacity = 255;
+    THEME_SIGNIN_FORM_EDU_POPUP.bColor = lv_color_hex(0x00000);
+    THEME_SIGNIN_FORM_EDU_POPUP.bThickness = 1;
+    THEME_SIGNIN_FORM_EDU_POPUP.bOpacity = 255;
+    THEME_SIGNIN_FORM_EDU_POPUP.radius = 7;
+    THEME_SIGNIN_FORM_EDU_POPUP.headerSizeX = lv_pct(100);
+    THEME_SIGNIN_FORM_EDU_POPUP.headerSizeY = LV_SIZE_CONTENT;
+    THEME_SIGNIN_FORM_EDU_POPUP.title = "Enter Reason";
+    THEME_SIGNIN_FORM_EDU_POPUP.titleFont = THEME_FONT_HUGE; 
+    THEME_SIGNIN_FORM_EDU_POPUP.titleColor = lv_color_hex(0x000000);
+    THEME_SIGNIN_FORM_EDU_POPUP.closeButtonX = 36;
+    THEME_SIGNIN_FORM_EDU_POPUP.closeButtonY = 36;
+    THEME_SIGNIN_FORM_EDU_POPUP.closeButtonPad = 4;
+    THEME_SIGNIN_FORM_EDU_POPUP.closeButtonLineWidth = 4;
+    THEME_SIGNIN_FORM_EDU_POPUP.closeButtonColor = lv_color_hex(0xDC143C);
+    THEME_SIGNIN_FORM_EDU_POPUP.textInputX = lv_pct(90);
+    THEME_SIGNIN_FORM_EDU_POPUP.textInputY = LV_SIZE_CONTENT;
+    THEME_SIGNIN_FORM_EDU_POPUP.placeholderText = "Reason?";
+    THEME_SIGNIN_FORM_EDU_POPUP.textInputFont = THEME_FONT_LARGER;
+    THEME_SIGNIN_FORM_EDU_POPUP.textInputFontColor = lv_color_hex(0x000000);
+    THEME_SIGNIN_FORM_EDU_POPUP.textInputColor = lv_color_hex(0xDDDDDD);
+    THEME_SIGNIN_FORM_EDU_POPUP.textInputOpacity = 255;
+    THEME_SIGNIN_FORM_EDU_POPUP.textInputBColor = lv_color_hex(0x000000);
+    THEME_SIGNIN_FORM_EDU_POPUP.textInputBOpacity = 255;
+    THEME_SIGNIN_FORM_EDU_POPUP.textInputBThickness = 1;
+    THEME_SIGNIN_FORM_EDU_POPUP.confirmLabelFont = THEME_FONT_LARGER; 
+    THEME_SIGNIN_FORM_EDU_POPUP.confirmLabelFontColor = lv_color_hex(0x000000);
+    THEME_SIGNIN_FORM_EDU_POPUP.confirmLabelText = "Confirm";
+    THEME_SIGNIN_FORM_EDU_POPUP.confirmButtonX = lv_pct(90);
+    THEME_SIGNIN_FORM_EDU_POPUP.confirmButtonY = lv_pct(25);
+    THEME_SIGNIN_FORM_EDU_POPUP.confirmButtonColor = lv_color_hex(0x55CC55);
+    THEME_SIGNIN_FORM_EDU_POPUP.confirmButtonOpacity = 255;
+    THEME_SIGNIN_FORM_EDU_POPUP.confirmButtonBColor = lv_color_hex(0x009900);
+    THEME_SIGNIN_FORM_EDU_POPUP.confirmButtonBOpacity = 255;
+    THEME_SIGNIN_FORM_EDU_POPUP.confirmButtonBThickness = 1;
+    THEME_SIGNIN_FORM_EDU_POPUP.confirmButtonRadius = 7;
+}
+
+//keep non-theme stuff at the bottom
 #define AMOUNT_OF_DAYS_IN_ADVANCE_RESERVABLE 3
 #define DEFAULT_AMOUNT_OF_TIME_RESERVABLE 30
+#define RESERVING_ADDITIONAL_MINUTES 30
+//question, does non-rde get extra time? 
+//i think we had discussed this but i dont remember
+//i dont think so so im not gonna add it 
+//but its easy to add if we need to
+
+//also, should there be a minimum amount of time?
+//ill set it to 5 rn, but i also dont remember
+//when we were discussing this
+#define MIN_TIME_RESERVABLE 5

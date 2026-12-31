@@ -109,12 +109,40 @@ void initPeople(){
     }
 }
 
-//fonts
-lv_font_t *fontSmall;
-lv_font_t *fontMid;
-lv_font_t *fontLarge;
-lv_font_t *fontLarger;
-lv_font_t *fontHuge;
+static lv_obj_t *formSlider = nullptr;
+static lv_obj_t *formSliderCurrentLabel = nullptr;
+static lv_obj_t *formSliderMaxLabel = nullptr;
+static lv_obj_t *formDeviceDd = nullptr;
+static lv_obj_t *formEduCb = nullptr;
+static lv_obj_t *formReasonInput = nullptr;
+static lv_obj_t *formReservingCb = nullptr;
+static lv_obj_t *formDateDd = nullptr;
+static lv_obj_t *formHourDd = nullptr;
+static lv_obj_t *formMinDd = nullptr;
+
+void resetSignInForm() {
+    if(formSlider == nullptr){ return;};
+
+    lv_slider_set_range(formSlider, MIN_TIME_RESERVABLE, DEFAULT_AMOUNT_OF_TIME_RESERVABLE);
+    lv_slider_set_value(formSlider, MIN_TIME_RESERVABLE, LV_ANIM_OFF);
+    if(formSliderCurrentLabel){ lv_label_set_text_fmt(formSliderCurrentLabel, "%dm", MIN_TIME_RESERVABLE);};
+
+    lv_dropdown_set_selected(formDeviceDd, 0);
+
+    lv_obj_set_checked(formEduCb, false);
+    lv_textarea_set_text(formReasonInput, "");
+    lv_obj_clear_state(formReasonInput, LV_STATE_USER_1);
+    lv_obj_add_state(formReasonInput, LV_STATE_DISABLED);
+    lv_obj_set_clickable(formReasonInput, false);
+
+    lv_obj_set_checked(formReservingCb, false);
+    lv_dropdown_set_selected(formDateDd, 0);
+    lv_dropdown_set_selected(formHourDd, 0);
+    lv_dropdown_set_selected(formMinDd, 0);
+    lv_obj_add_state(formDateDd, LV_STATE_DISABLED);
+    lv_obj_add_state(formHourDd, LV_STATE_DISABLED);
+    lv_obj_add_state(formMinDd, LV_STATE_DISABLED);
+}
 
 //styles
 static lv_style_t buttonTopBar;
@@ -125,6 +153,7 @@ static lv_style_t signInButtonText;
 static lv_style_t signInFormLabelText;
 static lv_style_t signInDropdown;
 static lv_style_t signInDropdownText;
+static lv_style_t signInFormDisabled;
 
 //home screen
 static lv_obj_t *homeScreen;
@@ -171,12 +200,11 @@ static const lv_buttonmatrix_ctrl_t kb_ctrl[] = {
 const lv_style_selector_t secondKeySel = static_cast<lv_style_selector_t>(LV_PART_ITEMS) | LV_STATE_CHECKED;
 lv_obj_t *keyboard;
 lv_obj_t * initKeyboard(lv_obj_t *screen){
-    keyboard = lv_keyboard_create(screen);
+    lv_obj_t *keyboard = lv_keyboard_create(screen);
 
     lv_keyboard_set_map(keyboard, LV_KEYBOARD_MODE_TEXT_LOWER, kb_map_lc, kb_ctrl);
     lv_keyboard_set_map(keyboard, LV_KEYBOARD_MODE_TEXT_UPPER, kb_map_uc, kb_ctrl);
 
-    lv_keyboard_set_textarea(keyboard, signInInput);
     lv_obj_set_height(keyboard, THEME_KEYBOARD_HEIGHT);
     lv_obj_set_style_text_font(keyboard, THEME_KEYBOARD_TEXT_SIZE, LV_PART_ITEMS);
     lv_obj_set_style_text_color(keyboard, lv_color_hex(THEME_KEYBOARD_TEXT_COLOR), LV_PART_ITEMS);
@@ -231,6 +259,7 @@ static void resetSignInUI(){
     lv_obj_set_hidden(keyboard, false);
 
     lv_textarea_set_text(signInInput, "");
+    resetSignInForm();
 }
 
 lv_obj_t *rowsWrap;
@@ -276,7 +305,142 @@ static void syncCB(lv_event_t *event){
     syncChildToGrandparent(child);
 }
 
+//this was made specifically for the one popup on signInPage
+//if you need another popup you can use this function
+//but youll have to edit it. Be sure to keep the current
+//functionality so that signInPage continues working.
+lv_obj_t *forLambdas[3];
+void createPopup(popupStyle style, lv_obj_t *targetTextInput){
+    lv_obj_t *backdrop = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(backdrop);
+    lv_obj_set_size(backdrop, lv_pct(100), lv_pct(100));
+    lv_obj_set_style_bg_color(backdrop, style.backdropColor, 0);
+    lv_obj_set_style_bg_opa(backdrop, style.backdropOpacity, 0);
+    lv_obj_set_clickable(backdrop, true);
+    lv_obj_set_flex_flow(backdrop, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(backdrop, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+
+    lv_obj_t *popupPadTop = lv_obj_create(backdrop);
+    lv_obj_remove_style_all(popupPadTop);
+    lv_obj_set_size(popupPadTop, 0, style.padFromScreenTop);
+
+    lv_obj_t *popup = lv_obj_create(backdrop);
+    lv_obj_set_size(popup, style.popupSizeX, style.popupSizeY);
+    lv_obj_align(popup, LV_ALIGN_TOP_MID, 0, 0);
+    lv_obj_set_flex_flow(popup, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(popup, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_all(popup, style.padSides, 0);
+    lv_obj_set_style_pad_row(popup, style.padRow, 0);
+    lv_obj_set_style_bg_color(popup, style.color, 0);
+    lv_obj_set_style_bg_opa(popup, style.opacity, 0);
+    lv_obj_set_style_border_width(popup, style.bThickness, 0);
+    lv_obj_set_style_border_color(popup, style.bColor, 0); 
+    lv_obj_set_style_border_opa(popup, style.bOpacity, 0);
+    lv_obj_set_style_radius(popup, style.radius, 0);
+    lv_obj_set_scrollable(popup, false);
+
+    lv_obj_t * headerRow = lv_obj_create(popup);
+    lv_obj_remove_style_all(headerRow);
+    lv_obj_set_size(headerRow, style.headerSizeX, style.headerSizeY);
+    lv_obj_set_flex_flow(headerRow, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(headerRow, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+
+    lv_obj_t * title = lv_label_create(headerRow);
+    lv_label_set_text(title, style.title.c_str());
+    lv_obj_set_style_text_font(title, style.titleFont, 0);
+    lv_obj_set_style_text_color(title, style.titleColor, 0);
+
+    lv_obj_t * closeButton = lv_button_create(headerRow);
+    lv_obj_remove_style_all(closeButton);
+    lv_obj_set_size(closeButton, style.closeButtonX, style.closeButtonY);
+
+    lv_obj_update_layout(headerRow);
+    int height =  lv_obj_get_height(closeButton);
+    lv_obj_set_width(closeButton, height);
+
+    int32_t pad = style.closeButtonPad;
+    int32_t end = height-pad;
+
+    static lv_point_precise_t line1[] = { {0, 0}, {0, 0} };
+    static lv_point_precise_t line2[] = { {0, 0}, {0, 0} };
+
+    line1[0] = {(lv_value_precise_t)pad, (lv_value_precise_t)pad};
+    line1[1] = {(lv_value_precise_t)end, (lv_value_precise_t)end};
+
+    line2[0] = {(lv_value_precise_t)end, (lv_value_precise_t)pad};
+    line2[1] = {(lv_value_precise_t)pad, (lv_value_precise_t)end};
+
+    lv_obj_t *line1Obj = lv_line_create(closeButton);
+    lv_line_set_points(line1Obj, line1, 2);
+    lv_obj_set_style_line_width(line1Obj, style.closeButtonLineWidth, 0);
+    lv_obj_set_style_line_color(line1Obj, style.closeButtonColor, 0);
+    lv_obj_set_style_line_rounded(line1Obj, true, 0);
+    lv_obj_set_clickable(line1Obj, false);
+
+    lv_obj_t *line2Obj = lv_line_create(closeButton);
+    lv_line_set_points(line2Obj, line2, 2);
+    lv_obj_set_style_line_width(line2Obj, style.closeButtonLineWidth, 0);
+    lv_obj_set_style_line_color(line2Obj, style.closeButtonColor, 0);
+    lv_obj_set_style_line_rounded(line2Obj, true, 0);
+    lv_obj_set_clickable(line2Obj, false);
+
+    lv_obj_t *textInput = lv_textarea_create(popup);
+    lv_textarea_set_one_line(textInput, true);
+    lv_obj_set_width(textInput, style.textInputX);
+    lv_obj_set_height(textInput, style.textInputY);
+    lv_textarea_set_text(textInput, lv_textarea_get_text(targetTextInput));
+    lv_textarea_set_placeholder_text(textInput, style.placeholderText.c_str());
+    lv_obj_set_style_text_font(textInput, style.textInputFont, 0);
+    lv_obj_set_style_text_color(textInput, style.textInputFontColor, LV_PART_MAIN);
+    lv_obj_set_style_text_color(textInput, style.textInputFontColor, LV_PART_TEXTAREA_PLACEHOLDER);
+    lv_obj_set_style_bg_color(textInput, style.textInputColor, 0);
+    lv_obj_set_style_bg_opa(textInput, style.textInputOpacity, 0);
+    lv_obj_set_style_border_width(textInput, style.textInputBThickness, 0);
+    lv_obj_set_style_border_color(textInput, style.textInputBColor, 0);
+    lv_obj_set_style_border_opa(textInput, style.textInputBOpacity, 0);
+
+    lv_obj_t *confirmButton = lv_button_create(popup);
+    lv_obj_set_style_bg_color(confirmButton, style.confirmButtonColor, 0);
+    lv_obj_set_style_bg_opa(confirmButton, style.confirmButtonOpacity, 0);
+    lv_obj_set_style_border_width(confirmButton, style.confirmButtonBThickness, 0);
+    lv_obj_set_style_border_color(confirmButton, style.confirmButtonBColor, 0);
+    lv_obj_set_style_border_opa(confirmButton, style.confirmButtonBOpacity, 0);
+    lv_obj_set_width(confirmButton, style.confirmButtonX);
+    lv_obj_set_height(confirmButton, style.confirmButtonY);
+    lv_obj_set_style_radius(confirmButton, style.confirmButtonRadius, 0);
+
+    lv_obj_t *confirmLabel = lv_label_create(confirmButton);
+    lv_label_set_text(confirmLabel, style.confirmLabelText.c_str());
+    lv_obj_set_style_text_font(confirmLabel, style.confirmLabelFont, 0);
+    lv_obj_set_style_text_color(confirmLabel, style.confirmLabelFontColor, 0);
+    lv_obj_center(confirmLabel);
+
+    lv_obj_t * popupKeyboard = initKeyboard(backdrop);
+    lv_obj_set_ignore_layout(popupKeyboard, true);
+    lv_keyboard_set_textarea(popupKeyboard, textInput);
+    lv_obj_align(popupKeyboard, LV_ALIGN_BOTTOM_MID, 0, 0);
+    lv_obj_set_size(popupKeyboard, lv_obj_get_width(keyboard), lv_obj_get_height(keyboard));
+
+    forLambdas[0] = backdrop;
+    forLambdas[1] = textInput;
+    forLambdas[2] = targetTextInput;
+    
+    lv_obj_add_event_cb(closeButton, [](lv_event_t *event) {
+        lv_obj_t *bd = (lv_obj_t *)lv_event_get_user_data(event);
+        lv_obj_delete(bd);
+    }, LV_EVENT_CLICKED, backdrop);
+
+    lv_obj_add_event_cb(confirmButton, [](lv_event_t * event) {
+        lv_obj_t **forLambdas = (lv_obj_t**)lv_event_get_user_data(event);
+        lv_textarea_set_text(forLambdas[2], lv_textarea_get_text(forLambdas[1]));
+        lv_obj_delete(forLambdas[0]);
+    }, LV_EVENT_CLICKED, forLambdas);
+
+}
+
+
 void createSignIn(){
+
      signInInput = lv_textarea_create(pages[0]);
 
     lv_textarea_set_one_line(signInInput, true);
@@ -293,7 +457,6 @@ void createSignIn(){
     lv_obj_set_style_pad_hor(signInInput, THEME_SIGNIN_INPUT_PAD_WIDTH, 0);
     lv_obj_set_style_pad_ver(signInInput, THEME_SIGNIN_INPUT_PAD_LENGTH, 0);
 
-
     //make the sign in bars
     //spacer so its not touching the search input
     lv_obj_t *spacer = lv_obj_create(pages[0]);
@@ -304,7 +467,8 @@ void createSignIn(){
     lv_obj_remove_style_all(signInBarsDiv);
     lv_obj_set_scrollable(signInBarsDiv, false);
     lv_obj_set_width(signInBarsDiv, lv_pct(100));
-    initKeyboard(pages[0]);
+    keyboard = initKeyboard(pages[0]);
+    lv_keyboard_set_textarea(keyboard, signInInput);
     lv_obj_set_flex_grow(signInBarsDiv, 1);
     lv_obj_update_layout(pages[0]);
 
@@ -369,6 +533,7 @@ void createSignIn(){
                         lv_obj_set_hidden(signInBars[j], false);
                     }
                 }
+                resetSignInForm();
                 lv_obj_set_hidden(signInFormDiv, true);
                 lv_obj_set_hidden(keyboard, false);
                 lv_obj_send_event(signInInput, LV_EVENT_VALUE_CHANGED, nullptr);
@@ -465,157 +630,202 @@ void createSignIn(){
         lv_obj_set_width(signInFormLabels[i], lv_pct(30));
         if(i == 0){
             lv_label_set_text(signInFormLabels[i], THEME_SIGNIN_FORM_AOT_LABEL_TEXT);
-            lv_obj_t *slider = lv_slider_create(signInFormRows[0]);
-            lv_slider_set_range(slider, 0, DEFAULT_AMOUNT_OF_TIME_RESERVABLE); 
+            formSlider = lv_slider_create(signInFormRows[0]);
+            lv_slider_set_range(formSlider, MIN_TIME_RESERVABLE, DEFAULT_AMOUNT_OF_TIME_RESERVABLE); 
 
-            lv_obj_set_style_bg_color(slider, lv_color_hex(THEME_SIGNIN_FORM_AOT_SLIDER_COLOR), LV_PART_MAIN);
-            lv_obj_set_style_bg_opa(slider, THEME_SIGNIN_FORM_AOT_SLIDER_OPACITY, LV_PART_MAIN);
-            lv_obj_set_style_border_color(slider, lv_color_hex(THEME_SIGNIN_FORM_AOT_SLIDER_BCOLOR), LV_PART_MAIN);
-            lv_obj_set_style_border_opa(slider, THEME_SIGNIN_FORM_AOT_SLIDER_BOPACITY, LV_PART_MAIN);
-            lv_obj_set_style_border_width(slider, THEME_SIGNIN_FORM_AOT_SLIDER_BTHICKNESS, LV_PART_MAIN);
-            lv_obj_set_style_radius(slider, LV_RADIUS_CIRCLE, LV_PART_MAIN);
+            lv_obj_set_style_bg_color(formSlider, lv_color_hex(THEME_SIGNIN_FORM_AOT_SLIDER_COLOR), LV_PART_MAIN);
+            lv_obj_set_style_bg_opa(formSlider, THEME_SIGNIN_FORM_AOT_SLIDER_OPACITY, LV_PART_MAIN);
+            lv_obj_set_style_border_color(formSlider, lv_color_hex(THEME_SIGNIN_FORM_AOT_SLIDER_BCOLOR), LV_PART_MAIN);
+            lv_obj_set_style_border_opa(formSlider, THEME_SIGNIN_FORM_AOT_SLIDER_BOPACITY, LV_PART_MAIN);
+            lv_obj_set_style_border_width(formSlider, THEME_SIGNIN_FORM_AOT_SLIDER_BTHICKNESS, LV_PART_MAIN);
+            lv_obj_set_style_radius(formSlider, LV_RADIUS_CIRCLE, LV_PART_MAIN);
 
+            lv_obj_set_style_bg_color(formSlider, lv_color_hex(THEME_SIGNIN_FORM_AOT_SLIDER_FILLED_COLOR), LV_PART_INDICATOR);
+            lv_obj_set_style_bg_opa(formSlider, THEME_SIGNIN_FORM_AOT_SLIDER_FILLED_OPACITY, LV_PART_INDICATOR);
+            lv_obj_set_style_border_color(formSlider, lv_color_hex(THEME_SIGNIN_FORM_AOT_SLIDER_FILLED_BCOLOR), LV_PART_INDICATOR);
+            lv_obj_set_style_border_opa(formSlider, THEME_SIGNIN_FORM_AOT_SLIDER_FILLED_BOPACITY, LV_PART_INDICATOR);
+            lv_obj_set_style_border_width(formSlider, THEME_SIGNIN_FORM_AOT_SLIDER_FILLED_BTHICKNESS, LV_PART_INDICATOR);
+            lv_obj_set_style_radius(formSlider, LV_RADIUS_CIRCLE, LV_PART_INDICATOR);
 
-            lv_obj_set_style_bg_color(slider, lv_color_hex(THEME_SIGNIN_FORM_AOT_SLIDER_FILLED_COLOR), LV_PART_INDICATOR);
-            lv_obj_set_style_bg_opa(slider, THEME_SIGNIN_FORM_AOT_SLIDER_FILLED_OPACITY, LV_PART_INDICATOR);
-            lv_obj_set_style_border_color(slider, lv_color_hex(THEME_SIGNIN_FORM_AOT_SLIDER_FILLED_BCOLOR), LV_PART_INDICATOR);
-            lv_obj_set_style_border_opa(slider, THEME_SIGNIN_FORM_AOT_SLIDER_FILLED_BOPACITY, LV_PART_INDICATOR);
-            lv_obj_set_style_border_width(slider, THEME_SIGNIN_FORM_AOT_SLIDER_FILLED_BTHICKNESS, LV_PART_INDICATOR);
-            lv_obj_set_style_radius(slider, LV_RADIUS_CIRCLE, LV_PART_INDICATOR);
+            lv_obj_set_style_bg_color(formSlider, lv_color_hex(THEME_SIGNIN_FORM_AOT_KNOB_COLOR), LV_PART_KNOB);
+            lv_obj_set_style_bg_opa(formSlider, THEME_SIGNIN_FORM_AOT_KNOB_OPACITY, LV_PART_KNOB);
+            lv_obj_set_style_border_color(formSlider, lv_color_hex(THEME_SIGNIN_FORM_AOT_KNOB_BCOLOR), LV_PART_KNOB);
+            lv_obj_set_style_border_opa(formSlider, THEME_SIGNIN_FORM_AOT_KNOB_BOPACITY, LV_PART_KNOB);
+            lv_obj_set_style_border_width(formSlider, THEME_SIGNIN_FORM_AOT_KNOB_BTHICKNESS, LV_PART_KNOB);
+            lv_obj_set_style_radius(formSlider, LV_RADIUS_CIRCLE, LV_PART_KNOB);
+            lv_obj_set_style_pad_all(formSlider, THEME_SIGNIN_FORM_AOT_KNOB_SIZE, LV_PART_KNOB); 
 
-            lv_obj_set_style_bg_color(slider, lv_color_hex(THEME_SIGNIN_FORM_AOT_KNOB_COLOR), LV_PART_KNOB);
-            lv_obj_set_style_bg_opa(slider, THEME_SIGNIN_FORM_AOT_KNOB_OPACITY, LV_PART_KNOB);
-            lv_obj_set_style_border_color(slider, lv_color_hex(THEME_SIGNIN_FORM_AOT_KNOB_BCOLOR), LV_PART_KNOB);
-            lv_obj_set_style_border_opa(slider, THEME_SIGNIN_FORM_AOT_KNOB_BOPACITY, LV_PART_KNOB);
-            lv_obj_set_style_border_width(slider, THEME_SIGNIN_FORM_AOT_KNOB_BTHICKNESS, LV_PART_KNOB);
-            lv_obj_set_style_radius(slider, LV_RADIUS_CIRCLE, LV_PART_KNOB);
-            lv_obj_set_style_pad_all(slider, THEME_SIGNIN_FORM_AOT_KNOB_SIZE, LV_PART_KNOB); 
-
-            lv_obj_set_width(slider, THEME_SIGNIN_FORM_AOT_SLIDER_WIDTH);
-            lv_obj_set_height(slider, THEME_SIGNIN_FORM_AOT_SLIDER_LENGTH);
+            lv_obj_set_width(formSlider, THEME_SIGNIN_FORM_AOT_SLIDER_WIDTH);
+            lv_obj_set_height(formSlider, THEME_SIGNIN_FORM_AOT_SLIDER_LENGTH);
             
             lv_obj_t *minLabel = lv_label_create(signInFormRows[0]);
             lv_obj_set_ignore_layout(minLabel, true);
-            lv_label_set_text(minLabel, "0m");
-            lv_obj_align_to(minLabel, slider, LV_ALIGN_OUT_LEFT_BOTTOM, -10, 0);
+            lv_label_set_text(minLabel, STRINGIFYMACRO(MIN_TIME_RESERVABLE) "m");
+            lv_obj_align_to(minLabel, formSlider, LV_ALIGN_OUT_LEFT_BOTTOM, -10, 0);
 
             lv_obj_set_style_text_font(minLabel, THEME_SIGNIN_FORM_AOT_SLIDER_LABEL_FONT, 0);
             lv_obj_set_style_text_color(minLabel, lv_color_hex(THEME_SIGNIN_FORM_AOT_SLIDER_LABEL_FONT_COLOR), 0);
 
-            lv_obj_t *maxLabel = lv_label_create(signInFormRows[0]);
-            lv_obj_set_ignore_layout(maxLabel, true);
-            lv_label_set_text(maxLabel, STRINGIFYMACRO(DEFAULT_AMOUNT_OF_TIME_RESERVABLE) "m");
-            lv_obj_align_to(maxLabel, slider, LV_ALIGN_OUT_RIGHT_BOTTOM, 10, 0);
+            formSliderMaxLabel = lv_label_create(signInFormRows[0]);
+            lv_obj_set_ignore_layout(formSliderMaxLabel, true);
+            lv_label_set_text(formSliderMaxLabel, STRINGIFYMACRO(DEFAULT_AMOUNT_OF_TIME_RESERVABLE) "m");
+            lv_obj_align_to(formSliderMaxLabel, formSlider, LV_ALIGN_OUT_RIGHT_BOTTOM, 10, 0);
 
-            lv_obj_set_style_text_font(maxLabel, THEME_SIGNIN_FORM_AOT_SLIDER_LABEL_FONT, 0);
-            lv_obj_set_style_text_color(maxLabel, lv_color_hex(THEME_SIGNIN_FORM_AOT_SLIDER_LABEL_FONT_COLOR), 0);
+            lv_obj_set_style_text_font(formSliderMaxLabel, THEME_SIGNIN_FORM_AOT_SLIDER_LABEL_FONT, 0);
+            lv_obj_set_style_text_color(formSliderMaxLabel, lv_color_hex(THEME_SIGNIN_FORM_AOT_SLIDER_LABEL_FONT_COLOR), 0);
 
+            lv_obj_t *currentLabelPad = lv_label_create(signInFormRows[0]);
+            lv_obj_remove_style_all(currentLabelPad);
+            lv_obj_set_size(currentLabelPad, THEME_SIGNIN_FORM_AOT_SLIDER_LABEL_AMOUNT_SPACER_SIZE, 0);
+
+            formSliderCurrentLabel = lv_label_create(signInFormRows[0]);
+            lv_obj_set_style_text_font(formSliderCurrentLabel, THEME_SIGNIN_FORM_AOT_SLIDER_LABEL_AMOUNT_FONT, 0);
+            lv_obj_set_style_text_color(formSliderCurrentLabel, lv_color_hex(THEME_SIGNIN_FORM_AOT_SLIDER_LABEL_AMOUNT_FONT_COLOR), 0);
+            lv_label_set_text(formSliderCurrentLabel, STRINGIFYMACRO(MIN_TIME_RESERVABLE) "m");
+
+            lv_obj_add_event_cb(formSlider, [](lv_event_t *event){
+
+                lv_obj_t *label = (lv_obj_t *)lv_event_get_user_data(event);
+                lv_obj_t *slider = lv_event_get_target_obj(event);
+                int value = lv_slider_get_value(slider);
+                lv_label_set_text_fmt(label, "%dm", value);
+
+            }, LV_EVENT_VALUE_CHANGED, formSliderCurrentLabel);
 
         }else if(i == 1){
             lv_label_set_text(signInFormLabels[i], THEME_SIGNIN_FORM_DEVICE_LABEL_TEXT);
 
-            lv_obj_t *deviceDd = lv_dropdown_create(signInFormRows[1]);
+            formDeviceDd = lv_dropdown_create(signInFormRows[1]);
             std::string devicesString = "Select a device";
             for(int i = 0; i < devices.size(); i++){
                 devicesString += ("\n" + devices[i].name);
             }
-            lv_dropdown_set_options(deviceDd, devicesString.c_str());
-            lv_obj_add_style(deviceDd, &signInDropdown, 0);
-            lv_obj_add_style(deviceDd, &signInDropdownText, LV_PART_MAIN);
-            lv_obj_t * devlist= lv_dropdown_get_list(deviceDd);
+            lv_dropdown_set_options(formDeviceDd, devicesString.c_str());
+            lv_obj_add_style(formDeviceDd, &signInDropdown, 0);
+            lv_obj_add_style(formDeviceDd, &signInDropdownText, LV_PART_MAIN);
+            lv_obj_t *devlist= lv_dropdown_get_list(formDeviceDd);
             lv_obj_add_style(devlist, &signInDropdownText, LV_PART_MAIN);
             lv_obj_set_style_border_width(devlist, THEME_SIGNIN_FORM_DD_BTHICKNESS, LV_PART_MAIN);
             lv_obj_set_style_border_color(devlist, lv_color_hex(THEME_SIGNIN_FORM_DD_BCOLOR), LV_PART_MAIN);
             lv_obj_set_style_border_opa(devlist, THEME_SIGNIN_FORM_DD_BOPACITY, LV_PART_MAIN);
             lv_obj_set_style_radius(devlist, THEME_SIGNIN_FORM_DD_RADIUS, LV_PART_MAIN);
             lv_obj_set_style_border_post(devlist, true, LV_PART_MAIN);
-            lv_obj_set_width(deviceDd,THEME_SIGNIN_FORM_DEVICE_DD_WIDTH);
-            lv_obj_set_height(deviceDd, THEME_SIGNIN_FORM_DEVICE_DD_HEIGHT);
+            lv_obj_set_width(formDeviceDd,THEME_SIGNIN_FORM_DEVICE_DD_WIDTH);
+            lv_obj_set_height(formDeviceDd, THEME_SIGNIN_FORM_DEVICE_DD_HEIGHT);
             lv_obj_set_style_bg_color(devlist, lv_color_hex(THEME_SIGNIN_FORM_DD_SELECTED_COLOR), (lv_style_selector_t)LV_PART_SELECTED | LV_STATE_CHECKED);
             lv_obj_set_style_bg_opa(devlist, THEME_SIGNIN_FORM_DD_SELECTED_OPACITY, (lv_style_selector_t)LV_PART_SELECTED | LV_STATE_CHECKED);
         }else if(i == 2){
             lv_label_set_text(signInFormLabels[i], THEME_SIGNIN_FORM_EDU_LABEL_TEXT);
-            lv_obj_t * eduCheckBox = lv_checkbox_create(signInFormRows[2]);
-            lv_obj_set_style_pad_all(eduCheckBox, THEME_SIGNIN_FORM_RESERVING_CB_SIZE, LV_PART_INDICATOR); 
-            lv_obj_set_style_bg_color(eduCheckBox, lv_color_hex(THEME_SIGNIN_FORM_RESERVING_CB_COLOR), LV_PART_INDICATOR);
-            lv_obj_set_style_bg_opa(eduCheckBox, THEME_SIGNIN_FORM_RESERVING_CB_OPACITY, LV_PART_INDICATOR);
-            lv_obj_set_style_border_color(eduCheckBox, lv_color_hex(THEME_SIGNIN_FORM_RESERVING_CB_BCOLOR), LV_PART_INDICATOR);
-            lv_obj_set_style_border_width(eduCheckBox, THEME_SIGNIN_FORM_RESERVING_CB_BTHICKNESS, LV_PART_INDICATOR);
-            lv_obj_set_style_border_opa(eduCheckBox, THEME_SIGNIN_FORM_RESERVING_CB_BOPACITY, LV_PART_INDICATOR);
-            lv_obj_set_style_radius(eduCheckBox, THEME_SIGNIN_FORM_RESERVING_CB_RADIUS, LV_PART_INDICATOR);
-            lv_checkbox_set_text(eduCheckBox, "");
-            lv_obj_set_style_bg_color(eduCheckBox, lv_color_hex(THEME_SIGNIN_FORM_CB_SELECTED_COLOR), (lv_style_selector_t)LV_PART_INDICATOR  | LV_STATE_CHECKED);
-            lv_obj_set_style_bg_image_src(eduCheckBox, LV_SYMBOL_OK, (lv_style_selector_t)LV_PART_INDICATOR  | LV_STATE_CHECKED);
-            lv_obj_set_style_text_color(eduCheckBox, lv_color_hex(THEME_SIGNIN_FORM_CB_CHECK_COLOR), (lv_style_selector_t)LV_PART_INDICATOR  | LV_STATE_CHECKED);
-            lv_obj_set_style_text_font(eduCheckBox, THEME_SIGNIN_FORM_CB_CHECK_FONT_SIZE, (lv_style_selector_t)LV_PART_INDICATOR  | LV_STATE_CHECKED);
+            formEduCb = lv_checkbox_create(signInFormRows[2]);
+            lv_obj_set_style_pad_all(formEduCb, THEME_SIGNIN_FORM_RESERVING_CB_SIZE, LV_PART_INDICATOR); 
+            lv_obj_set_style_bg_color(formEduCb, lv_color_hex(THEME_SIGNIN_FORM_RESERVING_CB_COLOR), LV_PART_INDICATOR);
+            lv_obj_set_style_bg_opa(formEduCb, THEME_SIGNIN_FORM_RESERVING_CB_OPACITY, LV_PART_INDICATOR);
+            lv_obj_set_style_border_color(formEduCb, lv_color_hex(THEME_SIGNIN_FORM_RESERVING_CB_BCOLOR), LV_PART_INDICATOR);
+            lv_obj_set_style_border_width(formEduCb, THEME_SIGNIN_FORM_RESERVING_CB_BTHICKNESS, LV_PART_INDICATOR);
+            lv_obj_set_style_border_opa(formEduCb, THEME_SIGNIN_FORM_RESERVING_CB_BOPACITY, LV_PART_INDICATOR);
+            lv_obj_set_style_radius(formEduCb, THEME_SIGNIN_FORM_RESERVING_CB_RADIUS, LV_PART_INDICATOR);
+            lv_checkbox_set_text(formEduCb, "");
+            lv_obj_set_style_bg_color(formEduCb, lv_color_hex(THEME_SIGNIN_FORM_CB_SELECTED_COLOR), (lv_style_selector_t)LV_PART_INDICATOR  | LV_STATE_CHECKED);
+            lv_obj_set_style_bg_image_src(formEduCb, LV_SYMBOL_OK, (lv_style_selector_t)LV_PART_INDICATOR  | LV_STATE_CHECKED);
+            lv_obj_set_style_text_color(formEduCb, lv_color_hex(THEME_SIGNIN_FORM_CB_CHECK_COLOR), (lv_style_selector_t)LV_PART_INDICATOR  | LV_STATE_CHECKED);
+            lv_obj_set_style_text_font(formEduCb, THEME_SIGNIN_FORM_CB_CHECK_FONT_SIZE, (lv_style_selector_t)LV_PART_INDICATOR  | LV_STATE_CHECKED);
             
             lv_obj_t *spacer = lv_obj_create(signInFormRows[2]);
             lv_obj_remove_style_all(spacer);
 
             lv_obj_set_style_width(spacer, THEME_SIGNIN_FORM_EDU_REASON_SPACER_WIDTH, 0);
 
-            lv_obj_t *reason = lv_textarea_create(signInFormRows[2]);
-            lv_textarea_set_one_line(reason, true);
+            formReasonInput = lv_textarea_create(signInFormRows[2]);
+            lv_textarea_set_one_line(formReasonInput, true);
 
-            lv_obj_set_size(reason, THEME_SIGNIN_FORM_EDU_REASON_INPUT_WIDTH, THEME_SIGNIN_FORM_EDU_REASON_INPUT_HEIGHT);
+            lv_obj_set_size(formReasonInput, THEME_SIGNIN_FORM_EDU_REASON_INPUT_WIDTH, THEME_SIGNIN_FORM_EDU_REASON_INPUT_HEIGHT);
 
-            lv_obj_set_style_text_font(reason, THEME_SIGNIN_FORM_EDU_REASON_INPUT_FONT, 0);
-            lv_obj_set_style_text_color(reason, lv_color_hex(THEME_SIGNIN_FORM_EDU_REASON_INPUT_FONT_COLOR), 0);
-            lv_textarea_set_placeholder_text(reason, THEME_SIGNIN_FORM_EDU_REASON_INPUT_DEFAULT_TEXT);
+            lv_obj_set_style_text_font(formReasonInput, THEME_SIGNIN_FORM_EDU_REASON_INPUT_FONT, 0);
+            lv_obj_set_style_text_color(formReasonInput, lv_color_hex(THEME_SIGNIN_FORM_EDU_REASON_INPUT_FONT_COLOR), LV_STATE_USER_1 );
+            lv_textarea_set_placeholder_text(formReasonInput, THEME_SIGNIN_FORM_EDU_REASON_INPUT_DEFAULT_TEXT);
 
-            lv_obj_set_style_border_width(reason, THEME_SIGNIN_FORM_EDU_REASON_INPUT_BTHICKNESS, 0);
-            lv_obj_set_style_border_color(reason, lv_color_hex(THEME_SIGNIN_FORM_EDU_REASON_INPUT_BCOLOR), 0);
-            lv_obj_set_style_border_opa(reason, THEME_SIGNIN_FORM_EDU_REASON_INPUT_BOPACITY, 0);
+            lv_obj_set_style_border_width(formReasonInput, THEME_SIGNIN_FORM_EDU_REASON_INPUT_BTHICKNESS, 0);
+            lv_obj_set_style_border_color(formReasonInput, lv_color_hex(THEME_SIGNIN_FORM_EDU_REASON_INPUT_BCOLOR), LV_STATE_USER_1);
+            lv_obj_set_style_border_opa(formReasonInput, THEME_SIGNIN_FORM_EDU_REASON_INPUT_BOPACITY, 0);
 
-            lv_obj_set_style_bg_color(reason, lv_color_hex(THEME_SIGNIN_FORM_EDU_REASON_INPUT_COLOR), 0);
-            lv_obj_set_style_bg_opa(reason, THEME_SIGNIN_FORM_EDU_REASON_INPUT_OPACITY, 0);
+            lv_obj_set_style_bg_color(formReasonInput, lv_color_hex(THEME_SIGNIN_FORM_EDU_REASON_INPUT_COLOR), LV_STATE_USER_1);
+            lv_obj_set_style_bg_opa(formReasonInput, THEME_SIGNIN_FORM_EDU_REASON_INPUT_OPACITY, 0);
+
+            lv_obj_add_style(formReasonInput, &signInFormDisabled, (lv_style_selector_t)LV_PART_MAIN | LV_STATE_DISABLED);
+            lv_obj_add_style(formReasonInput, &signInFormDisabled, (lv_style_selector_t)LV_PART_TEXTAREA_PLACEHOLDER | LV_STATE_DISABLED);
+            lv_obj_add_state(formReasonInput, LV_STATE_DISABLED);
+            lv_obj_set_clickable(formReasonInput, false);
+
+            lv_obj_add_event_cb(formReasonInput, [](lv_event_t *event){
+
+                lv_obj_t *textArea = (lv_obj_t *)lv_event_get_target(event);
+                createPopup(THEME_SIGNIN_FORM_EDU_POPUP, textArea);
+
+            }, LV_EVENT_CLICKED, nullptr);
+
+
+            lv_obj_add_event_cb(formEduCb, [](lv_event_t *event){
+
+                lv_obj_t *cb = (lv_obj_t *)lv_event_get_target(event);
+                lv_obj_t *reason = (lv_obj_t *)lv_event_get_user_data(event);
+
+                if(lv_obj_has_state(cb, LV_STATE_CHECKED)){
+                    lv_obj_clear_state(reason, LV_STATE_DISABLED);
+                    lv_obj_add_state(reason, LV_STATE_USER_1);
+                    lv_obj_set_clickable(reason, true);
+                }else{
+                    lv_obj_clear_state(reason, LV_STATE_USER_1);
+                    lv_obj_add_state(reason, LV_STATE_DISABLED);
+                    lv_obj_set_clickable(reason, false);
+                }
+
+            }, LV_EVENT_VALUE_CHANGED, formReasonInput);
         }else{
             lv_label_set_text(signInFormLabels[i], THEME_SIGNIN_FORM_RESERVING_LABEL_TEXT);
 
-            lv_obj_t * reservingCheckBox = lv_checkbox_create(signInFormRows[3]);
-            lv_obj_set_style_pad_all(reservingCheckBox, THEME_SIGNIN_FORM_RESERVING_CB_SIZE, LV_PART_INDICATOR); 
-            lv_obj_set_style_bg_color(reservingCheckBox, lv_color_hex(THEME_SIGNIN_FORM_RESERVING_CB_COLOR), LV_PART_INDICATOR);
-            lv_obj_set_style_bg_opa(reservingCheckBox, THEME_SIGNIN_FORM_RESERVING_CB_OPACITY, LV_PART_INDICATOR);
-            lv_obj_set_style_border_color(reservingCheckBox, lv_color_hex(THEME_SIGNIN_FORM_RESERVING_CB_BCOLOR), LV_PART_INDICATOR);
-            lv_obj_set_style_border_width(reservingCheckBox, THEME_SIGNIN_FORM_RESERVING_CB_BTHICKNESS, LV_PART_INDICATOR);
-            lv_obj_set_style_border_opa(reservingCheckBox, THEME_SIGNIN_FORM_RESERVING_CB_BOPACITY, LV_PART_INDICATOR);
-            lv_obj_set_style_radius(reservingCheckBox, THEME_SIGNIN_FORM_RESERVING_CB_RADIUS, LV_PART_INDICATOR);
-            lv_checkbox_set_text(reservingCheckBox, "");
-            lv_obj_set_style_bg_color(reservingCheckBox, lv_color_hex(THEME_SIGNIN_FORM_CB_SELECTED_COLOR), (lv_style_selector_t)LV_PART_INDICATOR  | LV_STATE_CHECKED);
-            lv_obj_set_style_bg_image_src(reservingCheckBox, LV_SYMBOL_OK, (lv_style_selector_t)LV_PART_INDICATOR  | LV_STATE_CHECKED);
-            lv_obj_set_style_text_color(reservingCheckBox, lv_color_hex(THEME_SIGNIN_FORM_CB_CHECK_COLOR), (lv_style_selector_t)LV_PART_INDICATOR  | LV_STATE_CHECKED);
-            lv_obj_set_style_text_font(reservingCheckBox, THEME_SIGNIN_FORM_CB_CHECK_FONT_SIZE, (lv_style_selector_t)LV_PART_INDICATOR  | LV_STATE_CHECKED);
+            formReservingCb = lv_checkbox_create(signInFormRows[3]);
+            lv_obj_set_style_pad_all(formReservingCb, THEME_SIGNIN_FORM_RESERVING_CB_SIZE, LV_PART_INDICATOR); 
+            lv_obj_set_style_bg_color(formReservingCb, lv_color_hex(THEME_SIGNIN_FORM_RESERVING_CB_COLOR), LV_PART_INDICATOR);
+            lv_obj_set_style_bg_opa(formReservingCb, THEME_SIGNIN_FORM_RESERVING_CB_OPACITY, LV_PART_INDICATOR);
+            lv_obj_set_style_border_color(formReservingCb, lv_color_hex(THEME_SIGNIN_FORM_RESERVING_CB_BCOLOR), LV_PART_INDICATOR);
+            lv_obj_set_style_border_width(formReservingCb, THEME_SIGNIN_FORM_RESERVING_CB_BTHICKNESS, LV_PART_INDICATOR);
+            lv_obj_set_style_border_opa(formReservingCb, THEME_SIGNIN_FORM_RESERVING_CB_BOPACITY, LV_PART_INDICATOR);
+            lv_obj_set_style_radius(formReservingCb, THEME_SIGNIN_FORM_RESERVING_CB_RADIUS, LV_PART_INDICATOR);
+            lv_checkbox_set_text(formReservingCb, "");
+            lv_obj_set_style_bg_color(formReservingCb, lv_color_hex(THEME_SIGNIN_FORM_CB_SELECTED_COLOR), (lv_style_selector_t)LV_PART_INDICATOR  | LV_STATE_CHECKED);
+            lv_obj_set_style_bg_image_src(formReservingCb, LV_SYMBOL_OK, (lv_style_selector_t)LV_PART_INDICATOR  | LV_STATE_CHECKED);
+            lv_obj_set_style_text_color(formReservingCb, lv_color_hex(THEME_SIGNIN_FORM_CB_CHECK_COLOR), (lv_style_selector_t)LV_PART_INDICATOR  | LV_STATE_CHECKED);
+            lv_obj_set_style_text_font(formReservingCb, THEME_SIGNIN_FORM_CB_CHECK_FONT_SIZE, (lv_style_selector_t)LV_PART_INDICATOR  | LV_STATE_CHECKED);
             
             lv_obj_t *cbSpacer = lv_obj_create(signInFormRows[3]);
             lv_obj_remove_style_all(cbSpacer);
             lv_obj_set_width(cbSpacer,THEME_SIGNIN_FORM_RESERVING_CB_SPACER_WIDTH);
 
-            lv_obj_t *dateDd = lv_dropdown_create(signInFormRows[3]);
-            lv_dropdown_set_options(dateDd, ("Select Date\n" + buildNextWeekdayOptions(buildNextWeekdays())).c_str());
-            lv_obj_add_style(dateDd, &signInDropdown, 0);
-            lv_obj_add_style(dateDd, &signInDropdownText, LV_PART_MAIN);
-            lv_obj_t * dlist= lv_dropdown_get_list(dateDd);
+            formDateDd = lv_dropdown_create(signInFormRows[3]);
+            lv_dropdown_set_options(formDateDd, ("Select Date\n" + buildNextWeekdayOptions(buildNextWeekdays())).c_str());
+            lv_obj_add_style(formDateDd, &signInDropdown, 0);
+            lv_obj_add_style(formDateDd, &signInDropdownText, LV_PART_MAIN);
+            lv_obj_t * dlist= lv_dropdown_get_list(formDateDd);
             lv_obj_add_style(dlist, &signInDropdownText, LV_PART_MAIN);
             lv_obj_set_style_border_width(dlist, THEME_SIGNIN_FORM_DD_BTHICKNESS, LV_PART_MAIN);
             lv_obj_set_style_border_color(dlist, lv_color_hex(THEME_SIGNIN_FORM_DD_BCOLOR), LV_PART_MAIN);
             lv_obj_set_style_border_opa(dlist, THEME_SIGNIN_FORM_DD_BOPACITY, LV_PART_MAIN);
             lv_obj_set_style_radius(dlist, THEME_SIGNIN_FORM_DD_RADIUS, LV_PART_MAIN);
             lv_obj_set_style_border_post(dlist, true, LV_PART_MAIN);
-            lv_obj_set_width(dateDd,THEME_SIGNIN_FORM_DD_DATE_WIDTH);
-            lv_obj_set_height(dateDd, THEME_SIGNIN_FORM_DD_DATE_HEIGHT);
+            lv_obj_set_width(formDateDd,THEME_SIGNIN_FORM_DD_DATE_WIDTH);
+            lv_obj_set_height(formDateDd, THEME_SIGNIN_FORM_DD_DATE_HEIGHT);
             lv_obj_set_style_bg_color(dlist, lv_color_hex(THEME_SIGNIN_FORM_DD_SELECTED_COLOR), (lv_style_selector_t)LV_PART_SELECTED | LV_STATE_CHECKED);
             lv_obj_set_style_bg_opa(dlist, THEME_SIGNIN_FORM_DD_SELECTED_OPACITY, (lv_style_selector_t)LV_PART_SELECTED | LV_STATE_CHECKED);
-
 
             lv_obj_t *dateSpacer = lv_obj_create(signInFormRows[3]);
             lv_obj_remove_style_all(dateSpacer);
             lv_obj_set_width(dateSpacer,THEME_SIGNIN_FORM_DD_DATE_SPACER_WIDTH);
 
-            lv_obj_t *hourDd = lv_dropdown_create(signInFormRows[3]);
-            lv_dropdown_set_options(hourDd, "Select Hour\n8 AM\n9 AM\n10 AM\n11 AM\n12 PM\n1 PM\n2 PM\n3 PM");
-            lv_obj_add_style(hourDd, &signInDropdown, 0);
-            lv_obj_add_style(hourDd, &signInDropdownText, LV_PART_MAIN);
-            lv_obj_t * hlist= lv_dropdown_get_list(hourDd);
+            formHourDd = lv_dropdown_create(signInFormRows[3]);
+            lv_dropdown_set_options(formHourDd, "Select Hour\n8 AM\n9 AM\n10 AM\n11 AM\n12 PM\n1 PM\n2 PM\n3 PM");
+            lv_obj_add_style(formHourDd, &signInDropdown, 0);
+            lv_obj_add_style(formHourDd, &signInDropdownText, LV_PART_MAIN);
+            lv_obj_t * hlist= lv_dropdown_get_list(formHourDd);
             lv_obj_add_style(hlist, &signInDropdownText, LV_PART_MAIN);
             lv_obj_set_style_border_width(hlist, THEME_SIGNIN_FORM_DD_BTHICKNESS, LV_PART_MAIN);
             lv_obj_set_style_border_color(hlist, lv_color_hex(THEME_SIGNIN_FORM_DD_BCOLOR), LV_PART_MAIN);
@@ -624,15 +834,15 @@ void createSignIn(){
             lv_obj_set_style_border_post(hlist, true, LV_PART_MAIN);
             lv_obj_set_style_bg_color(hlist, lv_color_hex(THEME_SIGNIN_FORM_DD_SELECTED_COLOR), (lv_style_selector_t)LV_PART_SELECTED | LV_STATE_CHECKED);
             lv_obj_set_style_bg_opa(hlist, THEME_SIGNIN_FORM_DD_SELECTED_OPACITY, (lv_style_selector_t)LV_PART_SELECTED | LV_STATE_CHECKED);
-            lv_obj_set_width(hourDd,THEME_SIGNIN_FORM_DD_HOURS_WIDTH);
-            lv_obj_set_height(hourDd, THEME_SIGNIN_FORM_DD_HOURS_HEIGHT);
+            lv_obj_set_width(formHourDd,THEME_SIGNIN_FORM_DD_HOURS_WIDTH);
+            lv_obj_set_height(formHourDd, THEME_SIGNIN_FORM_DD_HOURS_HEIGHT);
 
-            lv_obj_t *minDd = lv_dropdown_create(signInFormRows[3]);
-            lv_dropdown_set_options(minDd, "Select Minute\n:00\n:15\n:30\n:45");
-            lv_obj_add_style(minDd, &signInDropdown, 0);
-            lv_obj_add_style(minDd, &signInDropdownText, LV_PART_MAIN);
-            lv_obj_add_style(lv_dropdown_get_list(minDd), &signInDropdownText, LV_PART_MAIN);
-            lv_obj_t * mlist= lv_dropdown_get_list(minDd);
+            formMinDd = lv_dropdown_create(signInFormRows[3]);
+            lv_dropdown_set_options(formMinDd, "Select Minute\n:00\n:15\n:30\n:45");
+            lv_obj_add_style(formMinDd, &signInDropdown, 0);
+            lv_obj_add_style(formMinDd, &signInDropdownText, LV_PART_MAIN);
+            lv_obj_add_style(lv_dropdown_get_list(formMinDd), &signInDropdownText, LV_PART_MAIN);
+            lv_obj_t * mlist= lv_dropdown_get_list(formMinDd);
             lv_obj_add_style(mlist, &signInDropdownText, LV_PART_MAIN);
             lv_obj_set_style_border_width(mlist, THEME_SIGNIN_FORM_DD_BTHICKNESS, LV_PART_MAIN);
             lv_obj_set_style_border_color(mlist, lv_color_hex(THEME_SIGNIN_FORM_DD_BCOLOR), LV_PART_MAIN);
@@ -641,11 +851,49 @@ void createSignIn(){
             lv_obj_set_style_border_post(mlist, true, LV_PART_MAIN);
             lv_obj_set_style_bg_color(mlist, lv_color_hex(THEME_SIGNIN_FORM_DD_SELECTED_COLOR), (lv_style_selector_t)LV_PART_SELECTED | LV_STATE_CHECKED);
             lv_obj_set_style_bg_opa(mlist, THEME_SIGNIN_FORM_DD_SELECTED_OPACITY, (lv_style_selector_t)LV_PART_SELECTED | LV_STATE_CHECKED);
-            lv_obj_set_width(minDd,THEME_SIGNIN_FORM_DD_MINUTES_WIDTH);
-            lv_obj_set_height(minDd, THEME_SIGNIN_FORM_DD_MINUTES_HEIGHT);
-            
+            lv_obj_set_width(formMinDd,THEME_SIGNIN_FORM_DD_MINUTES_WIDTH);
+            lv_obj_set_height(formMinDd, THEME_SIGNIN_FORM_DD_MINUTES_HEIGHT);
+
+            //its bad ik
+            static lv_obj_t *reservingDds[5] = {formDateDd, formHourDd, formMinDd, formSlider, formSliderMaxLabel};
+            for(int j = 0; j < 3; j++) {
+                lv_obj_add_style(reservingDds[j], &signInFormDisabled, (lv_style_selector_t)LV_PART_MAIN | LV_STATE_DISABLED);
+                lv_obj_add_style(reservingDds[j], &signInFormDisabled, (lv_style_selector_t)LV_PART_INDICATOR | LV_STATE_DISABLED);
+                lv_obj_add_state(reservingDds[j], LV_STATE_DISABLED);
+            }
+
+            lv_obj_add_event_cb(formReservingCb, [](lv_event_t *event){
+
+                lv_obj_t *cb = (lv_obj_t *)lv_event_get_target(event);
+                lv_obj_t **dds = (lv_obj_t **)lv_event_get_user_data(event); 
+                bool checked = lv_obj_has_state(cb, LV_STATE_CHECKED);
+
+                for(int j = 0; j < 3; j++) {
+                    if(checked){
+                        lv_obj_clear_state(dds[j], LV_STATE_DISABLED);
+                    }else{
+                        lv_obj_add_state(dds[j], LV_STATE_DISABLED);
+                    }
+                }
+
+                if(checked){
+                    lv_slider_set_range(dds[3], MIN_TIME_RESERVABLE, DEFAULT_AMOUNT_OF_TIME_RESERVABLE + RESERVING_ADDITIONAL_MINUTES); 
+                    lv_label_set_text_fmt(dds[4], "%dm", DEFAULT_AMOUNT_OF_TIME_RESERVABLE + RESERVING_ADDITIONAL_MINUTES);
+                }else{
+                    if(lv_slider_get_value(dds[3]) > DEFAULT_AMOUNT_OF_TIME_RESERVABLE){ 
+                        lv_slider_set_value(dds[3], DEFAULT_AMOUNT_OF_TIME_RESERVABLE, false);
+                        lv_obj_send_event(dds[3], LV_EVENT_VALUE_CHANGED, NULL);
+                    }
+                    lv_slider_set_range(dds[3], MIN_TIME_RESERVABLE, DEFAULT_AMOUNT_OF_TIME_RESERVABLE); 
+                    lv_label_set_text_fmt(dds[4], "%dm", DEFAULT_AMOUNT_OF_TIME_RESERVABLE);
+                }
+
+            }, LV_EVENT_VALUE_CHANGED, reservingDds);
         }
     }
+    // // this fixes a bug no it doesnt because TYHE FUICXKIBGN KLABTE A TR8UEGHLKSJDVFKC
+    // lv_slider_set_value(slider, MIN_TIME_RESERVABLE, false);
+    // lv_obj_send_event(slider, LV_EVENT_VALUE_CHANGED, NULL);
 
     lv_obj_t *confirmRow = lv_obj_create(signInFormDiv);
     lv_obj_remove_style_all(confirmRow);
@@ -1007,6 +1255,13 @@ void init(lv_obj_t *activeScreen){
     lv_style_init(&signInDropdownText);
     lv_style_set_text_font(&signInDropdownText, THEME_SIGNIN_FORM_DD_TEXT_SIZE);
     lv_style_set_text_color(&signInDropdownText, lv_color_hex(THEME_SIGNIN_FORM_DD_TEXT_COLOR));
+
+    lv_style_init(&signInFormDisabled);
+    lv_style_set_bg_color(&signInFormDisabled, lv_color_hex(THEME_SIGNIN_FORM_GREYED_OUT_COLOR));
+    lv_style_set_border_color(&signInFormDisabled , lv_color_hex(THEME_SIGNIN_FORM_GREYED_OUT_BCOLOR));
+    lv_style_set_text_color(&signInFormDisabled , lv_color_hex(THEME_SIGNIN_FORM_GREYED_OUT_TCOLOR));
+
+    initPopupStyles();
 
     initScreen(activeScreen);
 
