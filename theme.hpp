@@ -286,7 +286,12 @@ device c3{.name = "Computer C", .type = DEVICE_COMPUTER};
 device c4{.name = "Computer D", .type = DEVICE_COMPUTER};
 device s{.name = "Switch", .type = DEVICE_SWITCH};
 std::vector<device> devices{c1, c2, c3, c4, s};
+
 //do we want a tv sign in? what have we decided about that in the certification
+//idk how id code that because currently im only letting you sign out one thing at a time
+//and the switch also would maybe have to sign out the tv
+//so like not for the initial release but maybe for later
+//and i really dont want to code that but im probably gonna end up doing it
 
 #define THEME_SIGNIN_FORM_DEVICE_DD_WIDTH lv_pct(25)
 #define THEME_SIGNIN_FORM_DEVICE_DD_HEIGHT LV_SIZE_CONTENT
@@ -405,9 +410,11 @@ struct popupStyle{
     uint8_t confirmButtonBOpacity;
     int confirmButtonBThickness;
     int confirmButtonRadius;
+    bool hasTextInput;
 };
 
 static popupStyle THEME_SIGNIN_FORM_EDU_POPUP;
+static popupStyle THEME_SIGNIN_FORM_QUEUE_POPUP;
 //it needs the fonts to exist because it isnt a macro
 void initPopupStyles(){
     THEME_SIGNIN_FORM_EDU_POPUP.padFromScreenTop = lv_pct(15);
@@ -454,7 +461,58 @@ void initPopupStyles(){
     THEME_SIGNIN_FORM_EDU_POPUP.confirmButtonBOpacity = 255;
     THEME_SIGNIN_FORM_EDU_POPUP.confirmButtonBThickness = 1;
     THEME_SIGNIN_FORM_EDU_POPUP.confirmButtonRadius = 7;
+
+
+    THEME_SIGNIN_FORM_QUEUE_POPUP.padFromScreenTop = lv_pct(15);
+    THEME_SIGNIN_FORM_QUEUE_POPUP.backdropColor = lv_color_hex(0x000000);
+    THEME_SIGNIN_FORM_QUEUE_POPUP.backdropOpacity = 75;
+    THEME_SIGNIN_FORM_QUEUE_POPUP.popupSizeX = lv_pct(50);
+    THEME_SIGNIN_FORM_QUEUE_POPUP.popupSizeY = lv_pct(35);
+    THEME_SIGNIN_FORM_QUEUE_POPUP.padSides = 10;
+    THEME_SIGNIN_FORM_QUEUE_POPUP.padRow = 50;
+    THEME_SIGNIN_FORM_QUEUE_POPUP.color = lv_color_hex(0xCCCCCC);
+    THEME_SIGNIN_FORM_QUEUE_POPUP.opacity = 255;
+    THEME_SIGNIN_FORM_QUEUE_POPUP.bColor = lv_color_hex(0x00000);
+    THEME_SIGNIN_FORM_QUEUE_POPUP.bThickness = 1;
+    THEME_SIGNIN_FORM_QUEUE_POPUP.bOpacity = 255;
+    THEME_SIGNIN_FORM_QUEUE_POPUP.radius = 7;
+    THEME_SIGNIN_FORM_QUEUE_POPUP.headerSizeX = lv_pct(100);
+    THEME_SIGNIN_FORM_QUEUE_POPUP.headerSizeY = LV_SIZE_CONTENT;
+    //see main.cpp for title
+    THEME_SIGNIN_FORM_QUEUE_POPUP.title = "";
+    THEME_SIGNIN_FORM_QUEUE_POPUP.titleFont = THEME_FONT_HUGE; 
+    THEME_SIGNIN_FORM_QUEUE_POPUP.titleColor = lv_color_hex(0x000000);
+    THEME_SIGNIN_FORM_QUEUE_POPUP.closeButtonX = 36;
+    THEME_SIGNIN_FORM_QUEUE_POPUP.closeButtonY = 36;
+    THEME_SIGNIN_FORM_QUEUE_POPUP.closeButtonPad = 4;
+    THEME_SIGNIN_FORM_QUEUE_POPUP.closeButtonLineWidth = 4;
+    THEME_SIGNIN_FORM_QUEUE_POPUP.closeButtonColor = lv_color_hex(0xDC143C);
+    THEME_SIGNIN_FORM_QUEUE_POPUP.textInputX = lv_pct(90);
+    THEME_SIGNIN_FORM_QUEUE_POPUP.textInputY = LV_SIZE_CONTENT;
+    THEME_SIGNIN_FORM_QUEUE_POPUP.placeholderText = "";
+    THEME_SIGNIN_FORM_QUEUE_POPUP.textInputFont = THEME_FONT_LARGER;
+    THEME_SIGNIN_FORM_QUEUE_POPUP.textInputFontColor = lv_color_hex(0x000000);
+    THEME_SIGNIN_FORM_QUEUE_POPUP.textInputColor = lv_color_hex(0xDDDDDD);
+    THEME_SIGNIN_FORM_QUEUE_POPUP.textInputOpacity = 255;
+    THEME_SIGNIN_FORM_QUEUE_POPUP.textInputBColor = lv_color_hex(0x000000);
+    THEME_SIGNIN_FORM_QUEUE_POPUP.textInputBOpacity = 255;
+    THEME_SIGNIN_FORM_QUEUE_POPUP.textInputBThickness = 1;
+    THEME_SIGNIN_FORM_QUEUE_POPUP.confirmLabelFont = THEME_FONT_LARGER; 
+    THEME_SIGNIN_FORM_QUEUE_POPUP.confirmLabelFontColor = lv_color_hex(0x000000);
+    THEME_SIGNIN_FORM_QUEUE_POPUP.confirmLabelText = "Yes";
+    THEME_SIGNIN_FORM_QUEUE_POPUP.confirmButtonX = lv_pct(90);
+    THEME_SIGNIN_FORM_QUEUE_POPUP.confirmButtonY = lv_pct(25);
+    THEME_SIGNIN_FORM_QUEUE_POPUP.confirmButtonColor = lv_color_hex(0x55CC55);
+    THEME_SIGNIN_FORM_QUEUE_POPUP.confirmButtonOpacity = 255;
+    THEME_SIGNIN_FORM_QUEUE_POPUP.confirmButtonBColor = lv_color_hex(0x009900);
+    THEME_SIGNIN_FORM_QUEUE_POPUP.confirmButtonBOpacity = 255;
+    THEME_SIGNIN_FORM_QUEUE_POPUP.confirmButtonBThickness = 1;
+    THEME_SIGNIN_FORM_QUEUE_POPUP.confirmButtonRadius = 7;
 }
+
+#define THEME_SIGN_IN_FORM_ERROR_TEXT_COLOR 0xFF0000
+#define THEME_SIGN_IN_FORM_ERROR_TEXT_SIZE THEME_FONT_LARGE
+#define THEME_SIGN_IN_FORM_ERROR_SPACING 20
 
 //keep non-theme stuff at the bottom
 #define AMOUNT_OF_DAYS_IN_ADVANCE_RESERVABLE 3

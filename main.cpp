@@ -12,6 +12,9 @@
 #include <chrono>
 #include <format>
 #include <filesystem>
+#include <ctime>
+#include <cstring>
+#include <sstream>
 
 #ifdef FORLINUX
 
@@ -30,6 +33,90 @@
         return std::chrono::duration_cast<std::chrono::milliseconds>(now - start).count();
     }
 #endif
+
+//gets the current dir of vgciosk
+std::filesystem::path getExeDir(){
+    #ifdef _WIN32
+        wchar_t buf[MAX_PATH];
+        GetModuleFileNameW(NULL, buf, MAX_PATH);
+        return std::filesystem::path(buf).parent_path();
+    #else
+        return std::filesystem::canonical("/proc/self/exe").parent_path();
+    #endif
+}
+
+//dont use std::string here so they stay the same size
+//also every time is in seconds
+struct SpotData{
+    char personName[64];
+    deviceType device;
+    int duration;
+    char eduReason[128];
+    int64_t startEpochSeconds;
+};
+//one slot for each device
+//i hate thats its a vector of vectors but cache locality doesnt matter here
+std::vector<std::vector<SpotData>> totalQueue;
+
+bool isToday(int64_t startEpochSeconds) {
+
+    const std::chrono::time_zone* timeZone = std::chrono::current_zone();
+
+    std::chrono::local_time<std::chrono::system_clock::duration> nowLocal = std::chrono::zoned_time<std::chrono::system_clock::duration>{timeZone, std::chrono::system_clock::now()}.get_local_time();
+
+    std::chrono::sys_seconds targetTimePoint{std::chrono::seconds{startEpochSeconds}};
+    std::chrono::local_seconds targetLocal = std::chrono::zoned_time<std::chrono::seconds>{timeZone, targetTimePoint}.get_local_time();
+
+    return std::chrono::floor<std::chrono::days>(nowLocal) == std::chrono::floor<std::chrono::days>(targetLocal);
+
+}
+
+std::string unixToHrMin(int64_t timepoint){
+    std::time_t time = (std::time_t)(timepoint);
+    std::tm* tm = std::localtime(&time); 
+      
+    std::ostringstream oss;
+    oss << std::put_time(tm, "%I:%M %p");
+    return oss.str();
+}
+void initReservations(){
+
+    for(int i = 0; i < devices.size(); i++){
+        totalQueue.emplace_back();
+    }
+
+    SpotData current;
+    auto dir = getExeDir();
+    std::ofstream tempFile(dir / "temp.bin", std::ios::binary);
+    std::ifstream file(dir / "reservations.bin", std::ios::binary);
+    bool found = false;
+    while(file.read((char *)(&current), sizeof(current))){
+        if(isToday(current.startEpochSeconds)){
+            totalQueue[(int)current.device].push_back(current);
+            if(!found){ found = true;};
+            continue;
+        }
+        tempFile.write(reinterpret_cast<const char*>(&current), sizeof(current));
+    }
+
+    file.close();
+    tempFile.close();
+
+    if(found){
+        std::filesystem::remove(dir / "reservations.bin");
+        std::filesystem::rename(dir / "temp.bin", dir /  "reservations.bin");
+    }else{
+        std::filesystem::remove(dir / "temp.bin");
+    }
+
+    for(int i = 0; i < totalQueue.size(); i++){
+        std::sort(totalQueue[i].begin(), totalQueue[i].end(), [](const SpotData &a, const SpotData &b){
+
+            return a.startEpochSeconds < b.startEpochSeconds;
+
+        });
+    }
+}
 
 //helper functions
 std::string toLower(std::string string){
@@ -75,16 +162,6 @@ void initScreen(lv_obj_t *activeScreen){
 
 //load the database of people into a vector
 std::vector<std::string> people;
-//gets the current dir of vgciosl
-std::filesystem::path getExeDir(){
-    #ifdef _WIN32
-        wchar_t buf[MAX_PATH];
-        GetModuleFileNameW(NULL, buf, MAX_PATH);
-        return std::filesystem::path(buf).parent_path();
-    #else
-        return std::filesystem::canonical("/proc/self/exe").parent_path();
-    #endif
-}
 void initPeople(){
     std::ifstream nameDatabase(getExeDir() / "people.txt");
     #ifdef DEBUG
@@ -119,7 +196,8 @@ static lv_obj_t *formReservingCb = nullptr;
 static lv_obj_t *formDateDd = nullptr;
 static lv_obj_t *formHourDd = nullptr;
 static lv_obj_t *formMinDd = nullptr;
-
+static lv_obj_t *errorLabel = nullptr;
+static lv_obj_t *xButton = nullptr;
 void resetSignInForm() {
     if(formSlider == nullptr){ return;};
 
@@ -142,6 +220,7 @@ void resetSignInForm() {
     lv_obj_add_state(formDateDd, LV_STATE_DISABLED);
     lv_obj_add_state(formHourDd, LV_STATE_DISABLED);
     lv_obj_add_state(formMinDd, LV_STATE_DISABLED);
+    lv_label_set_text(errorLabel, "");
 }
 
 //styles
@@ -305,12 +384,8 @@ static void syncCB(lv_event_t *event){
     syncChildToGrandparent(child);
 }
 
-//this was made specifically for the one popup on signInPage
-//if you need another popup you can use this function
-//but youll have to edit it. Be sure to keep the current
-//functionality so that signInPage continues working.
 lv_obj_t *forLambdas[3];
-void createPopup(popupStyle style, lv_obj_t *targetTextInput){
+void createPopup(popupStyle style, lv_obj_t *targetTextInput, void (*onConfirm)(lv_event_t *event) = nullptr, lv_event_code_t filter = LV_EVENT_CLICKED, void *data = nullptr){
     lv_obj_t *backdrop = lv_obj_create(lv_layer_top());
     lv_obj_remove_style_all(backdrop);
     lv_obj_set_size(backdrop, lv_pct(100), lv_pct(100));
@@ -384,20 +459,23 @@ void createPopup(popupStyle style, lv_obj_t *targetTextInput){
     lv_obj_set_style_line_rounded(line2Obj, true, 0);
     lv_obj_set_clickable(line2Obj, false);
 
-    lv_obj_t *textInput = lv_textarea_create(popup);
-    lv_textarea_set_one_line(textInput, true);
-    lv_obj_set_width(textInput, style.textInputX);
-    lv_obj_set_height(textInput, style.textInputY);
-    lv_textarea_set_text(textInput, lv_textarea_get_text(targetTextInput));
-    lv_textarea_set_placeholder_text(textInput, style.placeholderText.c_str());
-    lv_obj_set_style_text_font(textInput, style.textInputFont, 0);
-    lv_obj_set_style_text_color(textInput, style.textInputFontColor, LV_PART_MAIN);
-    lv_obj_set_style_text_color(textInput, style.textInputFontColor, LV_PART_TEXTAREA_PLACEHOLDER);
-    lv_obj_set_style_bg_color(textInput, style.textInputColor, 0);
-    lv_obj_set_style_bg_opa(textInput, style.textInputOpacity, 0);
-    lv_obj_set_style_border_width(textInput, style.textInputBThickness, 0);
-    lv_obj_set_style_border_color(textInput, style.textInputBColor, 0);
-    lv_obj_set_style_border_opa(textInput, style.textInputBOpacity, 0);
+    lv_obj_t *textInput = nullptr;
+    if(targetTextInput){
+        textInput = lv_textarea_create(popup);
+        lv_textarea_set_one_line(textInput, true);
+        lv_obj_set_width(textInput, style.textInputX);
+        lv_obj_set_height(textInput, style.textInputY);
+        lv_textarea_set_text(textInput, lv_textarea_get_text(targetTextInput));
+        lv_textarea_set_placeholder_text(textInput, style.placeholderText.c_str());
+        lv_obj_set_style_text_font(textInput, style.textInputFont, 0);
+        lv_obj_set_style_text_color(textInput, style.textInputFontColor, LV_PART_MAIN);
+        lv_obj_set_style_text_color(textInput, style.textInputFontColor, LV_PART_TEXTAREA_PLACEHOLDER);
+        lv_obj_set_style_bg_color(textInput, style.textInputColor, 0);
+        lv_obj_set_style_bg_opa(textInput, style.textInputOpacity, 0);
+        lv_obj_set_style_border_width(textInput, style.textInputBThickness, 0);
+        lv_obj_set_style_border_color(textInput, style.textInputBColor, 0);
+        lv_obj_set_style_border_opa(textInput, style.textInputBOpacity, 0);
+    }
 
     lv_obj_t *confirmButton = lv_button_create(popup);
     lv_obj_set_style_bg_color(confirmButton, style.confirmButtonColor, 0);
@@ -415,11 +493,13 @@ void createPopup(popupStyle style, lv_obj_t *targetTextInput){
     lv_obj_set_style_text_color(confirmLabel, style.confirmLabelFontColor, 0);
     lv_obj_center(confirmLabel);
 
-    lv_obj_t * popupKeyboard = initKeyboard(backdrop);
-    lv_obj_set_ignore_layout(popupKeyboard, true);
-    lv_keyboard_set_textarea(popupKeyboard, textInput);
-    lv_obj_align(popupKeyboard, LV_ALIGN_BOTTOM_MID, 0, 0);
-    lv_obj_set_size(popupKeyboard, lv_obj_get_width(keyboard), lv_obj_get_height(keyboard));
+    if(targetTextInput){
+        lv_obj_t * popupKeyboard = initKeyboard(backdrop);
+        lv_obj_set_ignore_layout(popupKeyboard, true);
+        lv_keyboard_set_textarea(popupKeyboard, textInput);
+        lv_obj_align(popupKeyboard, LV_ALIGN_BOTTOM_MID, 0, 0);
+        lv_obj_set_size(popupKeyboard, lv_obj_get_width(keyboard), lv_obj_get_height(keyboard));
+    }
 
     forLambdas[0] = backdrop;
     forLambdas[1] = textInput;
@@ -430,14 +510,28 @@ void createPopup(popupStyle style, lv_obj_t *targetTextInput){
         lv_obj_delete(bd);
     }, LV_EVENT_CLICKED, backdrop);
 
-    lv_obj_add_event_cb(confirmButton, [](lv_event_t * event) {
-        lv_obj_t **forLambdas = (lv_obj_t**)lv_event_get_user_data(event);
-        lv_textarea_set_text(forLambdas[2], lv_textarea_get_text(forLambdas[1]));
-        lv_obj_delete(forLambdas[0]);
-    }, LV_EVENT_CLICKED, forLambdas);
+    if(targetTextInput){
+        lv_obj_add_event_cb(confirmButton, [](lv_event_t * event) {
 
+                lv_obj_t **forLambdas = (lv_obj_t**)lv_event_get_user_data(event);
+                lv_textarea_set_text(forLambdas[2], lv_textarea_get_text(forLambdas[1]));
+                lv_obj_delete(forLambdas[0]);
+            
+        }, LV_EVENT_CLICKED, forLambdas);
+    }else{
+        lv_obj_add_event_cb(confirmButton, [](lv_event_t * event) {
+
+            lv_obj_t **forLambdas = (lv_obj_t**)lv_event_get_user_data(event);
+            lv_obj_delete(forLambdas[0]);
+            
+        }, LV_EVENT_CLICKED, forLambdas);
+    }
+
+    lv_obj_add_event_cb(confirmButton, onConfirm, filter, data);
 }
 
+std::vector<lv_obj_t *> signInLabels;
+static std::string currentSignInPerson;
 
 void createSignIn(){
 
@@ -484,7 +578,6 @@ void createSignIn(){
     lv_obj_set_flex_align(pages[0], LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_update_layout(pages[0]);
     
-    std::vector<lv_obj_t *> signInLabels;
     for(int i = 0; i < NUMOFRESULTS; i++){
         signInBars.push_back(lv_obj_create(signInBarsDiv));
         lv_obj_add_style(signInBars[i], &signInOutputBar, 0);
@@ -525,6 +618,7 @@ void createSignIn(){
         lv_obj_t *button = lv_event_get_target_obj(event);
         int id = (int)(intptr_t)lv_event_get_user_data(event);
             if(lv_obj_is_checked(button)){
+                currentSignInPerson.clear();
                 lv_obj_set_checked(button, false);
                 lv_label_set_text(signInButtonArrows[id], LV_SYMBOL_RIGHT);
                 for(int j = 0; j < signInButtons.size(); j++){
@@ -538,6 +632,7 @@ void createSignIn(){
                 lv_obj_set_hidden(keyboard, false);
                 lv_obj_send_event(signInInput, LV_EVENT_VALUE_CHANGED, nullptr);
             }else{
+                currentSignInPerson = lv_label_get_text(signInLabels[id]);
                 for(int j = 0; j < signInButtons.size(); j++){
                     if(j != id){
                         lv_obj_set_checked(signInButtons[j], false);
@@ -891,9 +986,6 @@ void createSignIn(){
             }, LV_EVENT_VALUE_CHANGED, reservingDds);
         }
     }
-    // // this fixes a bug no it doesnt because TYHE FUICXKIBGN KLABTE A TR8UEGHLKSJDVFKC
-    // lv_slider_set_value(slider, MIN_TIME_RESERVABLE, false);
-    // lv_obj_send_event(slider, LV_EVENT_VALUE_CHANGED, NULL);
 
     lv_obj_t *confirmRow = lv_obj_create(signInFormDiv);
     lv_obj_remove_style_all(confirmRow);
@@ -902,6 +994,18 @@ void createSignIn(){
     lv_obj_set_scrollable(confirmRow, false);
     lv_obj_set_overflow_visible(confirmRow, true);
     lv_obj_set_ext_draw_size(confirmRow, 20);
+    lv_obj_set_flex_flow(confirmRow, LV_FLEX_FLOW_ROW); 
+    lv_obj_set_flex_align(confirmRow, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_START);
+    lv_obj_set_style_pad_bottom(confirmRow, THEME_SIGNIN_FORM_CONFIRM_BOTTOM_PADDING, 0);
+
+    lv_obj_t *errorSpacer = lv_obj_create(confirmRow);
+    lv_obj_remove_style_all(errorSpacer);
+    lv_obj_set_width(errorSpacer, THEME_SIGN_IN_FORM_ERROR_SPACING);
+
+    errorLabel = lv_label_create(confirmRow);
+    lv_obj_set_style_text_color(errorLabel, lv_color_hex(THEME_SIGN_IN_FORM_ERROR_TEXT_COLOR), 0);
+    lv_obj_set_style_text_font(errorLabel, THEME_SIGN_IN_FORM_ERROR_TEXT_SIZE, 0);
+    lv_label_set_text(errorLabel, "");
 
     lv_obj_t *confirmButton = lv_button_create(confirmRow);
     lv_obj_set_width(confirmButton, THEME_SIGNIN_FORM_CONFIRM_WIDTH);
@@ -913,6 +1017,8 @@ void createSignIn(){
     lv_obj_set_style_border_opa(confirmButton, THEME_SIGNIN_FORM_CONFIRM_BOPACITY, 0);
     lv_obj_set_style_radius(confirmButton, THEME_SIGNIN_FORM_CONFIRM_RADIUS, 0);
     lv_obj_set_style_pad_all(confirmButton, 0, 0);
+    lv_obj_set_ignore_layout(confirmButton, true);
+
     lv_obj_align(confirmButton, LV_ALIGN_BOTTOM_RIGHT, (-1)*THEME_SIGNIN_FORM_CONFIRM_SIDE_PADDING, (-1)*THEME_SIGNIN_FORM_CONFIRM_BOTTOM_PADDING);
 
     lv_obj_t *confirmLabel = lv_label_create(confirmButton);
@@ -921,7 +1027,132 @@ void createSignIn(){
     lv_obj_set_style_text_font(confirmLabel, THEME_SIGNIN_FORM_CONFIRM_TEXT_SIZE, 0);
     lv_obj_center(confirmLabel);
 
+    lv_obj_add_event_cb(confirmButton, [](lv_event_t* event){
 
+        bool isEdu = lv_obj_has_state(formEduCb, LV_STATE_CHECKED);
+        bool isReserving = lv_obj_has_state(formReservingCb, LV_STATE_CHECKED);
+        std::string eduReason = lv_textarea_get_text(formReasonInput);
+        int device = lv_dropdown_get_selected(formDeviceDd);
+        if(device == 0){
+            lv_label_set_text(errorLabel, "Select a device");
+            return;
+        }else if(isEdu && (eduReason == "" || eduReason == " ")){
+            lv_label_set_text(errorLabel, "Enter a reason for educational use");
+            return;
+        }else if(isReserving && (lv_dropdown_get_selected(formDateDd) == 0 || lv_dropdown_get_selected(formHourDd) == 0 || lv_dropdown_get_selected(formMinDd) == 0)){
+            lv_label_set_text(errorLabel, "Fully select the date and time");
+            return;
+        }else if(eduReason.size() > 128){
+            lv_label_set_text(errorLabel, "Reason is too long");
+        }
+        static SpotData spotData{};
+        snprintf(spotData.personName, sizeof(spotData.personName), "%s", currentSignInPerson.c_str());
+        device--;
+        spotData.device = (deviceType)device;
+        if(isEdu){
+            snprintf(spotData.eduReason, sizeof(spotData.eduReason), "%s", eduReason.c_str());
+        }
+        spotData.duration = lv_slider_get_value(formSlider) * 60;
+        
+        if(isReserving){
+            //wednesday xx/xx/xx
+            char date[20];
+            lv_dropdown_get_selected_str(formDateDd, date, sizeof(date));
+            //12 PM
+            char hour[6];
+            lv_dropdown_get_selected_str(formHourDd, hour, sizeof(hour));
+            //:30
+            char min[4];
+            lv_dropdown_get_selected_str(formMinDd, min, sizeof(min));
+
+            
+            std::string full =  std::string(&date[std::strlen(date) - 8]) + " " + hour + " " + std::string(&min[std::strlen(min) - 2]);
+            
+            std::tm tm = {};
+            tm.tm_isdst = -1;
+            std::istringstream ss(full);
+
+            ss >> std::get_time(&tm, "%m/%d/%y %I %p %M");
+
+            std::time_t time = std::mktime(&tm);
+            spotData.startEpochSeconds = (int64_t)time;
+        }else{
+            spotData.startEpochSeconds = (int64_t)time(NULL);
+        }
+
+        bool isConflict = false;
+
+        int64_t resultTime = 0;
+        int64_t itemStart;
+        int64_t itemEnd;
+        //check for conflicts
+        if(isReserving){
+            int64_t start = spotData.startEpochSeconds;
+            int64_t end = start + spotData.duration;
+            SpotData current;
+            std::ifstream file(getExeDir() / "reservations.bin", std::ios::binary);
+            while(file.read((char *)(&current), sizeof(current))){
+                itemStart = current.startEpochSeconds;
+                itemEnd = itemStart + current.duration;
+
+                if (start < itemEnd && end > itemStart){
+                    isConflict = true;
+                    break;
+                }
+            }
+            file.close();
+        }else{
+            int64_t head = spotData.startEpochSeconds + spotData.duration;
+
+            for(int i = 0; i < totalQueue[device].size(); ++i){
+                if (head - spotData.duration < totalQueue[device][i].startEpochSeconds + totalQueue[device][i].duration && head > totalQueue[device][i].startEpochSeconds) {
+                    head = totalQueue[device][i].startEpochSeconds + totalQueue[device][i].duration + spotData.duration;
+                    isConflict = true;
+                }else if (head <= totalQueue[device][i].startEpochSeconds){
+                    break;
+                }
+            }
+
+            resultTime = head - spotData.duration;
+        }
+
+        if(isReserving){
+            if(isConflict){
+                lv_label_set_text(errorLabel, ((std::string)("There is a conflict with your reservation from " + unixToHrMin(itemStart) + " to " + unixToHrMin(itemEnd))).c_str());
+                return;
+            }
+            std::ofstream outFile(getExeDir() / "reservations.bin", std::ios::binary | std::ios::app);
+            outFile.write((const char *)&spotData, sizeof(spotData));
+            outFile.close();
+        }else{
+            if(isConflict){
+                THEME_SIGNIN_FORM_QUEUE_POPUP.title = "There is a conflict with your time until " + unixToHrMin(resultTime) + ". Join queue?";
+                spotData.startEpochSeconds = resultTime;
+                createPopup(THEME_SIGNIN_FORM_QUEUE_POPUP, nullptr, [](lv_event_t *event){
+
+                    SpotData *spotData = (SpotData *)(lv_event_get_user_data(event));
+                    totalQueue[(int)spotData->device].push_back(*spotData);
+
+                        std::sort(totalQueue[(int)spotData->device].begin(), totalQueue[(int)spotData->device].end(), [](const SpotData& a, const SpotData& b){
+
+                            return a.startEpochSeconds < b.startEpochSeconds;
+
+                        });
+                    lv_obj_send_event(xButton, LV_EVENT_CLICKED, nullptr);
+
+                }, LV_EVENT_CLICKED, &spotData);
+                return;
+        }
+        totalQueue[(int)spotData.device].push_back(spotData);
+        std::sort(totalQueue[(int)spotData.device].begin(), totalQueue[(int)spotData.device].end(), [](const SpotData& a, const SpotData& b){
+
+            return a.startEpochSeconds < b.startEpochSeconds;
+            
+        });
+        
+        }
+        lv_obj_send_event(xButton, LV_EVENT_CLICKED, nullptr);
+    }, LV_EVENT_CLICKED, errorLabel);
 
     lv_obj_add_event_cb(signInInput, [](lv_event_t *event){
         if(people.size() == 0){return;};
@@ -1044,7 +1275,7 @@ void createNav(lv_obj_t *activeScreen){
     lv_obj_set_style_border_color(topBar, lv_color_hex(THEME_TOP_BORDER_COLOR), 0);
 
     //create the x button
-    lv_obj_t *xButton = lv_button_create(topBar);
+    xButton = lv_button_create(topBar);
     lv_obj_set_hidden(xButton, true);
     lv_obj_set_height(xButton, THEME_TOP_X_HEIGHT);
     lv_obj_set_style_bg_opa(xButton, 0, 0);
