@@ -45,6 +45,21 @@ std::filesystem::path getExeDir(){
     #endif
 }
 
+int64_t currentTime;
+bool oneSecPassed(uint32_t *startTick) {
+    if (lv_tick_elaps(*startTick) >= 1000) {
+        *startTick += 1000;
+        return true;
+    }
+    return false;
+}
+enum SignInType{
+    SIGNIN_NOW,
+    SIGNIN_QUEUE,
+    SIGNIN_RESERVATION,
+    //to signify that target SpotData is null in some way
+    SIGNIN_NULL,
+};
 //dont use std::string here so they stay the same size
 //also every time is in seconds
 struct SpotData{
@@ -53,10 +68,44 @@ struct SpotData{
     int duration;
     char eduReason[128];
     int64_t startEpochSeconds;
+    SignInType type;
 };
 //one slot for each device
 //i hate thats its a vector of vectors but cache locality doesnt matter here
 std::vector<std::vector<SpotData>> totalQueue;
+
+bool isPersonSignedIn(const std::string& name, SignInType checkType){
+    for(const auto& q: totalQueue){
+        for(const auto& s: q){
+            if(s.type == checkType && name == s.personName){
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+//this is my first and last time using range based loops i hate them
+bool isPersonSignedIn(const std::string& name, SignInType checkType, SpotData *spotData){
+    for(const auto& q: totalQueue){
+        for(const auto& s: q){
+            if(s.type == checkType && name == s.personName) {
+                *spotData = s;
+                return true;
+            }
+        }
+    }
+    spotData->type = SIGNIN_NULL;
+    return false;
+}
+
+void clearAllQueuesForPerson(const std::string& name) {
+    for (auto& q: totalQueue) {
+        q.erase(std::remove_if(q.begin(), q.end(), [&](const SpotData& s) {
+            return s.type == SIGNIN_QUEUE && std::strcmp(s.personName, name.c_str()) == 0;
+        }), q.end());
+    }
+}
 
 bool isToday(int64_t startEpochSeconds) {
 
@@ -79,6 +128,16 @@ std::string unixToHrMin(int64_t timepoint){
     oss << std::put_time(tm, "%I:%M %p");
     return oss.str();
 }
+
+std::string unixToDayHrMin(int64_t timepoint){
+    std::time_t time = (std::time_t)(timepoint);
+    std::tm* tm = std::localtime(&time); 
+      
+    std::ostringstream oss;
+    oss << std::put_time(tm, "%D %I:%M %p");
+    return oss.str();
+}
+
 void initReservations(){
 
     for(int i = 0; i < devices.size(); i++){
@@ -1055,6 +1114,26 @@ void createSignIn(){
         spotData.duration = lv_slider_get_value(formSlider) * 60;
         
         if(isReserving){
+            SpotData current;
+
+            std::ifstream file(getExeDir() / "reservations.bin", std::ios::binary);
+            bool found = false;
+
+
+            while(file.read((char *)(&current), sizeof(current))){
+                if(std::strcmp(current.personName, spotData.personName) == 0){
+                    found = true;
+                    break;
+                }    
+            }
+
+            file.close();
+
+            if(isPersonSignedIn(spotData.personName, SIGNIN_RESERVATION, &current) == true || found){
+                
+                lv_label_set_text(errorLabel, ("You are already reserved for " + unixToDayHrMin(current.startEpochSeconds) + " to " + unixToHrMin(current.startEpochSeconds + current.duration)).c_str());
+                return;
+            }
             //wednesday xx/xx/xx
             char date[20];
             lv_dropdown_get_selected_str(formDateDd, date, sizeof(date));
@@ -1092,6 +1171,7 @@ void createSignIn(){
             SpotData current;
             std::ifstream file(getExeDir() / "reservations.bin", std::ios::binary);
             while(file.read((char *)(&current), sizeof(current))){
+                if(current.device != spotData.device){ continue;};
                 itemStart = current.startEpochSeconds;
                 itemEnd = itemStart + current.duration;
 
@@ -1121,11 +1201,19 @@ void createSignIn(){
                 lv_label_set_text(errorLabel, ((std::string)("There is a conflict with your reservation from " + unixToHrMin(itemStart) + " to " + unixToHrMin(itemEnd))).c_str());
                 return;
             }
+            spotData.type = SIGNIN_RESERVATION;
             std::ofstream outFile(getExeDir() / "reservations.bin", std::ios::binary | std::ios::app);
             outFile.write((const char *)&spotData, sizeof(spotData));
             outFile.close();
         }else{
+
+            if(isPersonSignedIn(spotData.personName, SIGNIN_NOW) == true){
+                lv_label_set_text(errorLabel, "You are already signed in");
+                return;
+            }
+
             if(isConflict){
+                spotData.type = SIGNIN_QUEUE;
                 THEME_SIGNIN_FORM_QUEUE_POPUP.title = "There is a conflict with your time until " + unixToHrMin(resultTime) + ". Join queue?";
                 spotData.startEpochSeconds = resultTime;
                 createPopup(THEME_SIGNIN_FORM_QUEUE_POPUP, nullptr, [](lv_event_t *event){
@@ -1143,9 +1231,10 @@ void createSignIn(){
                 }, LV_EVENT_CLICKED, &spotData);
                 return;
         }
+
+        spotData.type = SIGNIN_NOW;
         totalQueue[(int)spotData.device].push_back(spotData);
         std::sort(totalQueue[(int)spotData.device].begin(), totalQueue[(int)spotData.device].end(), [](const SpotData& a, const SpotData& b){
-
             return a.startEpochSeconds < b.startEpochSeconds;
             
         });
@@ -1506,6 +1595,9 @@ void init(lv_obj_t *activeScreen){
     lv_obj_set_flex_flow(homeScreen, LV_FLEX_FLOW_COLUMN);
 
     initPeople();
+    initReservations();
+
+    currentTime = (int64_t)time(NULL);
 }
 
 //placeholder
@@ -1633,8 +1725,8 @@ int main(){
     #ifdef FORLINUX
         static bool wasActive;
     #endif
-
-    while (true) {
+    uint32_t startTick = 0;
+    while(true){
         bool isActive = true;
         #ifdef FORLINUX
             //check if the current tty is active
@@ -1671,6 +1763,34 @@ int main(){
                     }
             #endif
             }
+
+        if(oneSecPassed(&startTick)){
+            currentTime++;
+            for(int i = 0; i<totalQueue.size(); i++){
+                if (totalQueue[i].empty()){ continue;};
+
+                if(totalQueue[i][0].startEpochSeconds < currentTime){
+
+                    if(totalQueue[i][0].type == SIGNIN_NOW){
+
+                        if(totalQueue[i][0].startEpochSeconds + totalQueue[i][0].duration > currentTime){ 
+                            continue;
+                        } 
+
+                        totalQueue[i].erase(totalQueue[i].begin());
+                        if(totalQueue[i].empty()){ continue;};
+                    }
+                    if(totalQueue[i][0].type != SIGNIN_NOW){
+                        if(totalQueue[i][0].type == SIGNIN_QUEUE){
+                            clearAllQueuesForPerson(totalQueue[i][0].personName);
+                        }
+                        totalQueue[i][0].type = SIGNIN_NOW;
+                    }
+
+                }
+
+            }
+        }
         //sleep
         std::this_thread::sleep_for(std::chrono::milliseconds(time_till_next));
     }
